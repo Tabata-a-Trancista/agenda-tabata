@@ -646,7 +646,6 @@
           <button class="btn btn-sec" onclick="copiarJson()">Copiar JSON</button>
           <button class="btn" onclick="baixarJson()">Baixar JSON</button>
         </div>
-        <textarea id="areaJson" readonly></textarea>
       </div>
     </section>
   </main>
@@ -720,7 +719,6 @@
 
     function salvar() {
       localStorage.setItem(CHAVE_STORAGE, JSON.stringify(est));
-      atualizarJson();
     }
 
     function isoData(ano, mes0, dia) {
@@ -1092,14 +1090,10 @@
       document.getElementById("btnSalvarEst").textContent = "Atualizar Jumbo";
     }
 
-    function atualizarJson() {
-      document.getElementById("areaJson").value = JSON.stringify(est, null, 2);
-    }
-
     function copiarJson() {
-      const txt = document.getElementById("areaJson").value;
+      const txt = JSON.stringify(est, null, 2);
       navigator.clipboard?.writeText(txt);
-      alert("JSON copiado!");
+      alert("Backup copiado!");
     }
 
     function baixarJson() {
@@ -1241,8 +1235,6 @@
       const sinais = est.registros.reduce((acc, r) => acc + (r.sinalPago ? Math.floor((r.valorTotal || 0) / 2) : 0), 0);
       document.getElementById("finBruto").textContent = `R$ ${bruto},00`;
       document.getElementById("finSinais").textContent = `R$ ${sinais},00`;
-
-      atualizarJson();
     }
 
     function atualizarRelogio() {
