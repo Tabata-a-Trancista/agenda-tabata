@@ -724,10 +724,11 @@
       return SUPABASE_URL && SUPABASE_KEY && !SUPABASE_KEY.includes("COLE_AQUI");
     }
 
-    function supaHeaders() {
+    function supaHeaders(extra = {}) {
       return {
         "Content-Type": "application/json",
-        "apikey": SUPABASE_KEY
+        "apikey": SUPABASE_KEY,
+        ...extra
       };
     }
 
@@ -736,19 +737,34 @@
         document.getElementById("subTopo").textContent = "Modo Celular • Falta colar chave Supabase";
         return;
       }
+      const payload = [{
+        id: SUPABASE_ROW_ID,
+        dados: est,
+        atualizado_em: new Date().toISOString()
+      }];
       try {
-        const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_estado?on_conflict=id`, {
+        let res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_estado?on_conflict=id`, {
           method: "POST",
-          headers: { ...supaHeaders(), "Prefer": "resolution=merge-duplicates,return=minimal" },
-          body: JSON.stringify([{
-            id: SUPABASE_ROW_ID,
-            dados: est,
-            atualizado_em: new Date().toISOString()
-          }])
+          headers: supaHeaders({ "Prefer": "resolution=merge-duplicates,return=minimal" }),
+          body: JSON.stringify(payload)
         });
-        document.getElementById("subTopo").textContent = res.ok
-          ? "Modo Celular • Conectado ao Supabase"
-          : "Modo Celular • Erro ao enviar nuvem";
+        if (!res.ok) {
+          await fetch(`${SUPABASE_URL}/rest/v1/agenda_estado?id=eq.${encodeURIComponent(SUPABASE_ROW_ID)}`, {
+            method: "DELETE",
+            headers: supaHeaders({ "Prefer": "return=minimal" })
+          });
+          res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_estado`, {
+            method: "POST",
+            headers: supaHeaders({ "Prefer": "return=minimal" }),
+            body: JSON.stringify(payload)
+          });
+        }
+        if (res.ok) {
+          document.getElementById("subTopo").textContent = "Modo Celular • Conectado ao Supabase";
+        } else {
+          const erroTxt = await res.text().catch(() => "");
+          document.getElementById("subTopo").textContent = `Modo Celular • Erro ${res.status}: ${erroTxt.slice(0, 45) || "ao enviar nuvem"}`;
+        }
       } catch {
         document.getElementById("subTopo").textContent = "Modo Celular • Sem internet (salvo local)";
       }
@@ -765,7 +781,7 @@
           { headers: supaHeaders() }
         );
         if (!res.ok) {
-          document.getElementById("subTopo").textContent = "Modo Celular • Verifique RLS/chave";
+          document.getElementById("subTopo").textContent = `Modo Celular • Verifique RLS/chave (${res.status})`;
           return;
         }
         const linhas = await res.json();
@@ -773,10 +789,10 @@
           est = { ...dadosPadrao(), ...linhas[0].dados };
           localStorage.setItem(CHAVE_STORAGE, JSON.stringify(est));
           renderTudo();
+          document.getElementById("subTopo").textContent = "Modo Celular • Conectado ao Supabase";
         } else {
           await enviarParaSupabase();
         }
-        document.getElementById("subTopo").textContent = "Modo Celular • Conectado ao Supabase";
       } catch {
         document.getElementById("subTopo").textContent = "Modo Celular • Offline (dados locais)";
       }
