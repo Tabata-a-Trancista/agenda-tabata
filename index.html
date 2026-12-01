@@ -381,7 +381,7 @@
   <header class="topo">
     <div>
       <div class="topo-titulo">Agenda • Tabata Atrancista</div>
-      <div class="topo-sub" id="subTopo">Modo Celular • Salvo no aparelho</div>
+      <div class="topo-sub" id="subTopo">Modo Celular • Sincronizando...</div>
     </div>
     <div class="pill-relogio" id="relogio">00:00</div>
   </header>
@@ -418,7 +418,6 @@
           </div>
         </div>
 
-        <!-- FORMULÁRIO NOVO / EDITAR AGENDAMENTO -->
         <div id="formAgendamento" class="box oculto" style="background: var(--card-2);">
           <div class="box-titulo" id="tituloFormAg">Novo Agendamento</div>
 
@@ -659,6 +658,10 @@
   </nav>
 
   <script>
+    const SUPABASE_URL = "https://fhgaezrrhddiydtqqoar.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_pvG6ItIdzc6uY3ZZ3z1hNA_eGECB_Ku";
+    const SUPABASE_ROW_ID = "principal";
+
     const CHAVE_STORAGE = "agenda_tabata_mobile_v1";
     const MESES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
     const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sab"];
@@ -717,8 +720,72 @@
       }
     })();
 
+    function supaConfigurado() {
+      return SUPABASE_URL && SUPABASE_KEY && !SUPABASE_KEY.includes("COLE_AQUI");
+    }
+
+    function supaHeaders() {
+      return {
+        "Content-Type": "application/json",
+        "apikey": SUPABASE_KEY,
+        "Authorization": `Bearer ${SUPABASE_KEY}`
+      };
+    }
+
+    async function enviarParaSupabase() {
+      if (!supaConfigurado()) {
+        document.getElementById("subTopo").textContent = "Modo Celular • Falta colar chave Supabase";
+        return;
+      }
+      try {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_estado?on_conflict=id`, {
+          method: "POST",
+          headers: { ...supaHeaders(), "Prefer": "resolution=merge-duplicates,return=minimal" },
+          body: JSON.stringify([{
+            id: SUPABASE_ROW_ID,
+            dados: est,
+            atualizado_em: new Date().toISOString()
+          }])
+        });
+        document.getElementById("subTopo").textContent = res.ok
+          ? "Modo Celular • Conectado ao Supabase"
+          : "Modo Celular • Erro ao enviar nuvem";
+      } catch {
+        document.getElementById("subTopo").textContent = "Modo Celular • Sem internet (salvo local)";
+      }
+    }
+
+    async function carregarDoSupabase() {
+      if (!supaConfigurado()) {
+        document.getElementById("subTopo").textContent = "Modo Celular • Falta colar chave Supabase";
+        return;
+      }
+      try {
+        const res = await fetch(
+          `${SUPABASE_URL}/rest/v1/agenda_estado?id=eq.${encodeURIComponent(SUPABASE_ROW_ID)}&select=dados`,
+          { headers: supaHeaders() }
+        );
+        if (!res.ok) {
+          document.getElementById("subTopo").textContent = "Modo Celular • Verifique RLS/chave";
+          return;
+        }
+        const linhas = await res.json();
+        if (Array.isArray(linhas) && linhas.length > 0 && linhas[0].dados) {
+          est = { ...dadosPadrao(), ...linhas[0].dados };
+          localStorage.setItem(CHAVE_STORAGE, JSON.stringify(est));
+          renderTudo();
+        } else {
+          await enviarParaSupabase();
+        }
+        document.getElementById("subTopo").textContent = "Modo Celular • Conectado ao Supabase";
+      } catch {
+        document.getElementById("subTopo").textContent = "Modo Celular • Offline (dados locais)";
+      }
+    }
+
     function salvar() {
       localStorage.setItem(CHAVE_STORAGE, JSON.stringify(est));
+      enviarParaSupabase();
     }
 
     function isoData(ano, mes0, dia) {
@@ -937,7 +1004,6 @@
       alert("Observação salva!");
     }
 
-    // CLIENTES
     function limparFormCliente() {
       document.getElementById("cliEditIdx").value = "-1";
       document.getElementById("cliNome").value = "";
@@ -993,7 +1059,6 @@
       renderTudo();
     }
 
-    // SERVIÇOS
     function limparFormServico() {
       document.getElementById("srvEditIdx").value = "-1";
       document.getElementById("srvNome").value = "";
@@ -1041,7 +1106,6 @@
       document.getElementById("btnSalvarSrv").textContent = "Atualizar Trança";
     }
 
-    // ESTOQUE
     function limparFormEstoque() {
       document.getElementById("estEditIdx").value = "-1";
       document.getElementById("estTipo").value = "";
@@ -1107,12 +1171,10 @@
     }
 
     function renderTudo() {
-      // Meses
       document.getElementById("listaMeses").innerHTML = MESES.map((m, i) =>
         `<button class="btn-mes ${i === est.mesSelecionado ? "ativo" : ""}" onclick="est.mesSelecionado=${i};est.diaSelecionado=1;salvar();renderTudo();">${m}</button>`
       ).join("");
 
-      // Grade de dias
       const primeiroSem = new Date(est.anoAtual, est.mesSelecionado, 1).getDay();
       const totalDias = new Date(est.anoAtual, est.mesSelecionado + 1, 0).getDate();
       let htmlDias = SEMANA.map((s, idx) => `<div class="dia-sem ${idx === 0 ? "dom" : ""}">${s}</div>`).join("");
@@ -1139,7 +1201,6 @@
       }
       document.getElementById("gradeDias").innerHTML = htmlDias;
 
-      // Painel do dia
       const diaSel = Math.min(est.diaSelecionado, totalDias);
       est.diaSelecionado = diaSel;
       const semSel = new Date(est.anoAtual, est.mesSelecionado, diaSel).getDay();
@@ -1188,7 +1249,6 @@
         </div>
       `).join("") : `<div class="item-sub">Nenhum agendamento marcado neste dia.</div>`;
 
-      // Métricas
       const prefixoMes = `${est.anoAtual}-${String(est.mesSelecionado + 1).padStart(2, "0")}`;
       const fatMes = est.registros.filter(r => r.data.startsWith(prefixoMes)).reduce((acc, r) => acc + (r.valorTotal || 0), 0);
       const minOcup = agsDia.reduce((acc, r) => acc + (r.duracaoMin || 120) + (r.folgaMin || 60), 0);
@@ -1198,7 +1258,6 @@
       document.getElementById("resAgDia").textContent = String(agsDia.length);
       document.getElementById("resLivres").textContent = `${livres}h`;
 
-      // Clientes
       document.getElementById("listaClientes").innerHTML = est.clientes.map((c, i) => `
         <div class="item-card">
           <div class="item-titulo">${c.nome}</div>
@@ -1211,7 +1270,6 @@
         </div>
       `).join("");
 
-      // Serviços
       document.getElementById("listaServicos").innerHTML = est.servicos.map((s, i) => `
         <div class="item-card" onclick="editarServico(${i})" style="cursor:pointer;">
           <div class="item-titulo">${s.nome}</div>
@@ -1219,7 +1277,6 @@
         </div>
       `).join("");
 
-      // Estoque
       document.getElementById("listaEstoque").innerHTML = est.estoque.map((it, i) => `
         <div class="item-card" onclick="editarEstoque(${i})" style="cursor:pointer;">
           <div class="item-topo">
@@ -1230,7 +1287,6 @@
         </div>
       `).join("");
 
-      // Financeiro
       const bruto = est.registros.reduce((acc, r) => acc + (r.valorTotal || 0), 0);
       const sinais = est.registros.reduce((acc, r) => acc + (r.sinalPago ? Math.floor((r.valorTotal || 0) / 2) : 0), 0);
       document.getElementById("finBruto").textContent = `R$ ${bruto},00`;
@@ -1246,6 +1302,7 @@
     atualizarRelogio();
     setInterval(atualizarRelogio, 1000);
     renderTudo();
+    carregarDoSupabase();
   </script>
 </body>
 </html>
