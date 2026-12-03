@@ -587,7 +587,7 @@
         <div id="vinilTopo" class="vinil" title="Disco de vinil"></div>
         <div style="min-width:0;">
           <div class="topo-titulo texto-ouro">Agenda • Tabata Atrancista</div>
-          <div class="topo-sub" id="statusSync">Sincronizando com Supabase...</div>
+          <div class="topo-sub" id="statusSync">Puxando dados do Supabase...</div>
         </div>
       </div>
 
@@ -767,7 +767,7 @@
       <section id="aba-servicos" class="aba oculto">
         <div class="box">
           <div class="box-topo">
-            <div class="box-titulo">Serviços &amp; Valores (Fem / Masc)</div>
+            <div class="box-titulo">Serviços, Horas &amp; Valores (Fem / Masc)</div>
             <div style="display:flex; gap:5px;">
               <button type="button" class="btn btn-sm" id="filtroTodos" onclick="setFiltroSrv('Todos')">Todos</button>
               <button type="button" class="btn btn-sec btn-sm" id="filtroFem" onclick="setFiltroSrv('Feminino')">Feminino</button>
@@ -779,7 +779,7 @@
           <div class="row-2">
             <div class="campo">
               <label>Nome da Trança</label>
-              <input id="srvNome" type="text" placeholder="Ex: Box Braids" />
+              <input id="srvNome" type="text" placeholder="Nome do serviço" />
             </div>
             <div class="campo">
               <label>Categoria</label>
@@ -792,42 +792,45 @@
 
           <div class="row-3">
             <div class="campo">
-              <label>Curto (min)</label>
-              <input id="srvCurtoMin" type="number" value="120" />
+              <label>Curto (horas)</label>
+              <input id="srvCurtoHoras" type="text" inputmode="decimal" placeholder="Ex: 2 ou 2.5" />
             </div>
             <div class="campo">
-              <label>Médio (min)</label>
-              <input id="srvMedioMin" type="number" value="180" />
+              <label>Médio (horas)</label>
+              <input id="srvMedioHoras" type="text" inputmode="decimal" placeholder="Ex: 4 ou 4.5" />
             </div>
             <div class="campo">
-              <label>Longo (min)</label>
-              <input id="srvLongoMin" type="number" value="240" />
+              <label>Longo (horas)</label>
+              <input id="srvLongoHoras" type="text" inputmode="decimal" placeholder="Ex: 6 ou 7" />
             </div>
           </div>
 
           <div class="row-3">
             <div class="campo">
               <label>Valor Curto (R$)</label>
-              <input id="srvPrecoC" type="number" value="120" />
+              <input id="srvPrecoC" type="number" min="0" />
             </div>
             <div class="campo">
               <label>Valor Médio (R$)</label>
-              <input id="srvPrecoM" type="number" value="150" />
+              <input id="srvPrecoM" type="number" min="0" />
             </div>
             <div class="campo">
               <label>Valor Longo (R$)</label>
-              <input id="srvPrecoL" type="number" value="180" />
+              <input id="srvPrecoL" type="number" min="0" />
             </div>
           </div>
 
           <div class="row-2">
             <button type="button" class="btn btn-sec" onclick="limparFormServico()">Limpar</button>
-            <button type="button" class="btn" id="btnSalvarSrv" onclick="salvarServico()">Adicionar</button>
+            <button type="button" class="btn" id="btnSalvarSrv" onclick="salvarServico()">Salvar &amp; Sincronizar</button>
           </div>
         </div>
 
         <div class="box">
-          <div class="box-titulo">Catálogo de Tranças</div>
+          <div class="box-topo">
+            <div class="box-titulo">Catálogo de Tranças (Supabase)</div>
+            <button type="button" class="btn btn-sec btn-sm" onclick="puxarServicosAutomatico()">Puxar do Supabase</button>
+          </div>
           <div id="listaServicos" style="display:flex; flex-direction:column; gap:8px;"></div>
         </div>
       </section>
@@ -957,7 +960,7 @@
   <script>
     const SUPABASE_URL = "https://fhgaezrrhddiydtqqoar.supabase.co";
     const SUPABASE_KEY = "sb_publishable_pvG6ItIdzc6uY3ZZ3z1hNA_eGECB_Ku";
-    const CHAVE_LOCAL = "agenda_tabata_mobile_state_v4";
+    const CHAVE_LOCAL = "agenda_tabata_mobile_state_v6";
 
     const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
     const MESES_EXTENSO = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -1064,6 +1067,78 @@
       };
     }
 
+    function lerNumero(val, fallback = 0) {
+      if (val === undefined || val === null || val === "") return fallback;
+      const limpo = String(val).replace(/[^\d,.-]/g, "").replace(",", ".");
+      const n = parseFloat(limpo);
+      return isNaN(n) ? fallback : n;
+    }
+
+    function lerDuracaoHoras(rawHoras, rawMin, fallbackHoras) {
+      if (rawHoras !== undefined && rawHoras !== null && String(rawHoras).trim() !== "") {
+        const h = lerNumero(rawHoras, NaN);
+        if (!isNaN(h) && h > 0) return Math.round(h * 100) / 100;
+      }
+      if (rawMin !== undefined && rawMin !== null && String(rawMin).trim() !== "") {
+        const m = lerNumero(rawMin, NaN);
+        if (!isNaN(m) && m > 0) return Math.round((m / 60) * 100) / 100;
+      }
+      return fallbackHoras;
+    }
+
+    function horasParaMinutos(horas) {
+      return Math.round((Number(horas) || 0) * 60);
+    }
+
+    function formatarHoras(horas) {
+      const h = Number(horas) || 0;
+      const str = h.toFixed(2).replace(/\.?0+$/, "").replace(".", "h");
+      return str.includes("h") ? str : `${str}h`;
+    }
+
+    function normalizarServicoRemoto(s) {
+      const nome = String(s.nome || s.servico || s.titulo || "").trim();
+      if (!nome) return null;
+
+      const catRaw = String(s.categoria || s.genero || s.tipo || "").toLowerCase();
+      const categoria = catRaw.includes("masc") ? "Masculino" : "Feminino";
+
+      const curtoHoras = lerDuracaoHoras(
+        s.curtoHoras ?? s.curto_horas ?? s.horas_curto ?? s.duracao_curto_horas ?? s.curto,
+        s.curtoMin ?? s.curto_min ?? s.minutos_curto ?? s.duracao_curto,
+        2
+      );
+      const medioHoras = lerDuracaoHoras(
+        s.medioHoras ?? s.medio_horas ?? s.horas_medio ?? s.duracao_medio_horas ?? s.medio,
+        s.medioMin ?? s.medio_min ?? s.minutos_medio ?? s.duracao_medio,
+        4
+      );
+      const longoHoras = lerDuracaoHoras(
+        s.longoHoras ?? s.longo_horas ?? s.horas_longo ?? s.duracao_longo_horas ?? s.longo,
+        s.longoMin ?? s.longo_min ?? s.minutos_longo ?? s.duracao_longo,
+        6
+      );
+
+      const precoBaseGenerico = lerNumero(s.preco ?? s.valor ?? s.preco_base ?? s.valor_base, 0);
+      const precoCurto = lerNumero(s.precoCurto ?? s.preco_curto ?? s.valor_curto ?? s.preco_c, precoBaseGenerico);
+      const precoMedio = lerNumero(s.precoMedio ?? s.preco_medio ?? s.valor_medio ?? s.preco_m, precoBaseGenerico);
+      const precoLongo = lerNumero(s.precoLongo ?? s.preco_longo ?? s.valor_longo ?? s.preco_l, precoBaseGenerico);
+
+      return {
+        nome,
+        categoria,
+        curtoHoras,
+        medioHoras,
+        longoHoras,
+        curtoMin: horasParaMinutos(curtoHoras),
+        medioMin: horasParaMinutos(medioHoras),
+        longoMin: horasParaMinutos(longoHoras),
+        precoCurto,
+        precoMedio,
+        precoLongo
+      };
+    }
+
     function estadoInicial() {
       const hoje = obterDataSistemaReal();
       return {
@@ -1076,18 +1151,7 @@
           senha: "010318"
         },
         diasInfo: {},
-        servicos: [
-          { nome: "Box Braids", categoria: "Feminino", curtoMin: 180, medioMin: 240, longoMin: 330, precoCurto: 140, precoMedio: 180, precoLongo: 240 },
-          { nome: "Knotless Braids", categoria: "Feminino", curtoMin: 210, medioMin: 270, longoMin: 360, precoCurto: 160, precoMedio: 210, precoLongo: 270 },
-          { nome: "Fulani Braids", categoria: "Feminino", curtoMin: 180, medioMin: 240, longoMin: 300, precoCurto: 150, precoMedio: 190, precoLongo: 250 },
-          { nome: "Boho Braids", categoria: "Feminino", curtoMin: 210, medioMin: 270, longoMin: 360, precoCurto: 170, precoMedio: 220, precoLongo: 290 },
-          { nome: "Gipsy Braids", categoria: "Feminino", curtoMin: 210, medioMin: 270, longoMin: 360, precoCurto: 170, precoMedio: 220, precoLongo: 290 },
-          { nome: "Nagô", categoria: "Feminino", curtoMin: 120, medioMin: 150, longoMin: 180, precoCurto: 90, precoMedio: 120, precoLongo: 150 },
-          { nome: "Twister", categoria: "Feminino", curtoMin: 150, medioMin: 210, longoMin: 270, precoCurto: 130, precoMedio: 170, precoLongo: 220 },
-          { nome: "Trança Masculina Nagô", categoria: "Masculino", curtoMin: 90, medioMin: 120, longoMin: 150, precoCurto: 70, precoMedio: 90, precoLongo: 120 },
-          { nome: "Trança Masculina Box Braids", categoria: "Masculino", curtoMin: 120, medioMin: 160, longoMin: 210, precoCurto: 90, precoMedio: 120, precoLongo: 150 },
-          { nome: "Twist Masculino", categoria: "Masculino", curtoMin: 120, medioMin: 150, longoMin: 180, precoCurto: 80, precoMedio: 110, precoLongo: 140 }
-        ],
+        servicos: [],
         clientes: [
           { nome: "Ana Souza", cpf: "123.456.789-01", telefone: "(13) 99111-2233", endereco: "Centro, Itanhaém", preferencia: "Box Braids castanho" }
         ],
@@ -1112,7 +1176,7 @@
           anoAtual: hoje.ano,
           mesSelecionado: typeof parsed.mesSelecionado === "number" ? parsed.mesSelecionado : hoje.mes0,
           diaSelecionado: typeof parsed.diaSelecionado === "number" ? parsed.diaSelecionado : hoje.dia,
-          servicos: Array.isArray(parsed.servicos) && parsed.servicos.length ? parsed.servicos : base.servicos,
+          servicos: Array.isArray(parsed.servicos) ? parsed.servicos.map(normalizarServicoRemoto).filter(Boolean) : [],
           credenciais: {
             ...base.credenciais,
             ...(parsed.credenciais || {})
@@ -1201,6 +1265,30 @@
       };
     }
 
+    async function enviarServicosParaSupabase() {
+      if (!est.servicos.length) return;
+      try {
+        const linhas = est.servicos.map(s => ({
+          nome: s.nome,
+          categoria: s.categoria,
+          curto_horas: s.curtoHoras,
+          medio_horas: s.medioHoras,
+          longo_horas: s.longoHoras,
+          curto_min: s.curtoMin,
+          medio_min: s.medioMin,
+          longo_min: s.longoMin,
+          preco_curto: s.precoCurto,
+          preco_medio: s.precoMedio,
+          preco_longo: s.precoLongo
+        }));
+        await fetch(`${SUPABASE_URL}/rest/v1/agenda_servicos?on_conflict=nome`, {
+          method: "POST",
+          headers: headersSupa({ "Prefer": "resolution=merge-duplicates,return=minimal" }),
+          body: JSON.stringify(linhas)
+        });
+      } catch {}
+    }
+
     async function enviarSupabase() {
       try {
         const payload = [{
@@ -1213,37 +1301,69 @@
           headers: headersSupa({ "Prefer": "resolution=merge-duplicates,return=minimal" }),
           body: JSON.stringify(payload)
         });
+        await enviarServicosParaSupabase();
         document.getElementById("statusSync").textContent = "Sincronizado com Supabase";
       } catch {
         document.getElementById("statusSync").textContent = "Salvo localmente (offline)";
       }
     }
 
-    async function sincronizarServicosDaTabela() {
+    async function buscarServicosDiretoDoBanco() {
+      const mapa = new Map();
+
+      // 1) Busca na tabela agenda_servicos
       try {
-        const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_servicos?select=*&limit=500`, {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_servicos?select=*&limit=1000`, {
           headers: headersSupa()
         });
-        if (!res.ok) return;
-        const rows = await res.json();
-        if (Array.isArray(rows) && rows.length > 0) {
-          const mapeados = rows
-            .filter(r => r && r.nome)
-            .map(r => ({
-              nome: String(r.nome),
-              categoria: (String(r.categoria || "").toLowerCase().includes("masc") ? "Masculino" : "Feminino"),
-              curtoMin: Number(r.curto_min ?? r.curtoMin ?? 120) || 120,
-              medioMin: Number(r.medio_min ?? r.medioMin ?? 180) || 180,
-              longoMin: Number(r.longo_min ?? r.longoMin ?? 240) || 240,
-              precoCurto: Number(r.preco_curto ?? r.precoCurto ?? 120) || 0,
-              precoMedio: Number(r.preco_medio ?? r.precoMedio ?? 150) || 0,
-              precoLongo: Number(r.preco_longo ?? r.precoLongo ?? 180) || 0
-            }));
-          if (mapeados.length > 0) {
-            est.servicos = mapeados;
+        if (res.ok) {
+          const rows = await res.json();
+          if (Array.isArray(rows)) {
+            rows.forEach(r => {
+              const item = normalizarServicoRemoto(r);
+              if (item) mapa.set(`${normTxt(item.categoria)}::${normTxt(item.nome)}`, item);
+            });
           }
         }
       } catch {}
+
+      // 2) Busca também em agenda_estado (caso o site tenha salvo servicos/catalogo lá)
+      try {
+        const resEst = await fetch(`${SUPABASE_URL}/rest/v1/agenda_estado?id=eq.principal&select=dados`, {
+          headers: headersSupa()
+        });
+        if (resEst.ok) {
+          const rowsEst = await resEst.json();
+          const dados = rowsEst?.[0]?.dados;
+          const listas = [dados?.servicos, dados?.catalogo, dados?.servicosCatalogo];
+          listas.forEach(lista => {
+            if (Array.isArray(lista)) {
+              lista.forEach(r => {
+                const item = normalizarServicoRemoto(r);
+                if (item) {
+                  const chave = `${normTxt(item.categoria)}::${normTxt(item.nome)}`;
+                  if (!mapa.has(chave)) mapa.set(chave, item);
+                }
+              });
+            }
+          });
+        }
+      } catch {}
+
+      return Array.from(mapa.values());
+    }
+
+    async function puxarServicosAutomatico() {
+      document.getElementById("statusSync").textContent = "Puxando serviços do Supabase...";
+      const remotos = await buscarServicosDiretoDoBanco();
+      if (remotos.length > 0) {
+        est.servicos = remotos;
+        localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
+        if (autenticadoNestaSessao) renderTudo();
+        document.getElementById("statusSync").textContent = `Serviços puxados (${remotos.length})`;
+      } else {
+        document.getElementById("statusSync").textContent = "Sem serviços cadastrados no Supabase";
+      }
     }
 
     async function baixarSupabase() {
@@ -1251,34 +1371,39 @@
         const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_estado?id=eq.principal&select=dados`, {
           headers: headersSupa()
         });
-        if (!res.ok) return;
-        const rows = await res.json();
-        if (Array.isArray(rows) && rows[0] && rows[0].dados) {
-          const base = estadoInicial();
-          const hoje = obterDataSistemaReal();
-          const rem = rows[0].dados;
-          est = {
-            ...base,
-            ...rem,
-            anoAtual: hoje.ano,
-            servicos: Array.isArray(rem.servicos) && rem.servicos.length ? rem.servicos : base.servicos,
-            credenciais: {
-              ...base.credenciais,
-              ...(rem.credenciais || {})
-            }
-          };
-          await sincronizarServicosDaTabela();
-          localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
-          if (autenticadoNestaSessao) renderTudo();
-          document.getElementById("statusSync").textContent = "Horários e valores sincronizados";
+        if (res.ok) {
+          const rows = await res.json();
+          if (Array.isArray(rows) && rows[0] && rows[0].dados) {
+            const base = estadoInicial();
+            const hoje = obterDataSistemaReal();
+            const rem = rows[0].dados;
+            est = {
+              ...base,
+              ...rem,
+              anoAtual: hoje.ano,
+              servicos: Array.isArray(rem.servicos) ? rem.servicos.map(normalizarServicoRemoto).filter(Boolean) : est.servicos,
+              credenciais: {
+                ...base.credenciais,
+                ...(rem.credenciais || {})
+              }
+            };
+          }
         }
+
+        const remotos = await buscarServicosDiretoDoBanco();
+        if (remotos.length > 0) {
+          est.servicos = remotos;
+        }
+
+        localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
+        if (autenticadoNestaSessao) renderTudo();
+        document.getElementById("statusSync").textContent = "Sincronizado com Supabase";
       } catch {
         document.getElementById("statusSync").textContent = "Modo local";
       }
     }
 
     async function sincronizarAgora() {
-      document.getElementById("statusSync").textContent = "Sincronizando...";
       await baixarSupabase();
       await enviarSupabase();
     }
@@ -1323,7 +1448,6 @@
       if (recalc) aoMudarSelecaoAgendamento();
     }
 
-    // Campo automático inteligente: aceita dígitos e vírgulas sem travar
     function sanitizarCampoValorInteligente(el) {
       sinalEditadoManual = true;
       let v = el.value.replace(/[^0-9,]/g, "");
@@ -1339,7 +1463,6 @@
         const n = parseFloat(partes[0]);
         return isNaN(n) ? 0 : Math.round(n * 100) / 100;
       }
-      // Se digitar múltiplos trechos separados por vírgula (ex: 20,12,50), soma os blocos numéricos
       let total = 0;
       for (const p of partes) {
         const n = parseFloat(p);
@@ -1388,22 +1511,23 @@
       const cabIdx = parseInt(document.getElementById("agCabelo").value || "-1", 10);
       const qtdPct = parseInt(document.getElementById("agQtdPct").value || "0", 10);
 
-      let dur = tam === "Curto" ? 120 : (tam === "Longo" ? 240 : 180);
-      let precoBase = tam === "Curto" ? 120 : (tam === "Longo" ? 180 : 150);
+      let horasSel = tam === "Curto" ? 2 : (tam === "Longo" ? 6 : 4);
+      let precoBase = 0;
 
       if (srv) {
         if (tam === "Curto") {
-          dur = Number(srv.curtoMin) || 120;
+          horasSel = lerDuracaoHoras(srv.curtoHoras, srv.curtoMin, 2);
           precoBase = Number(srv.precoCurto) || 0;
         } else if (tam === "Longo") {
-          dur = Number(srv.longoMin) || 240;
+          horasSel = lerDuracaoHoras(srv.longoHoras, srv.longoMin, 6);
           precoBase = Number(srv.precoLongo) || 0;
         } else {
-          dur = Number(srv.medioMin) || 180;
+          horasSel = lerDuracaoHoras(srv.medioHoras, srv.medioMin, 4);
           precoBase = Number(srv.precoMedio) || 0;
         }
       }
 
+      const dur = horasParaMinutos(horasSel);
       const adicionalDif = dif === "Dificil" ? 20 : 0;
       const precoJumbo = (cabIdx >= 0 && est.estoque[cabIdx] && qtdPct > 0)
         ? (Number(est.estoque[cabIdx].precoUnitario) || 0) * qtdPct
@@ -1412,7 +1536,7 @@
       const valorTotal = precoBase + adicionalDif + precoJumbo;
       const sinal50 = Math.round(valorTotal * 0.5 * 100) / 100;
 
-      return { srv, tam, dif, dur, precoBase, adicionalDif, precoJumbo, valorTotal, sinal50 };
+      return { srv, tam, dif, horasSel, dur, precoBase, adicionalDif, precoJumbo, valorTotal, sinal50 };
     }
 
     function aoMudarSelecaoAgendamento() {
@@ -1424,7 +1548,7 @@
 
       const lblRes = document.getElementById("resumoCalculoAg");
       if (lblRes) {
-        lblRes.textContent = `Total: R$ ${formatarMoedaBr(info.valorTotal)} • 50%: R$ ${formatarMoedaBr(info.sinal50)}`;
+        lblRes.textContent = `${formatarHoras(info.horasSel)} • Total: R$ ${formatarMoedaBr(info.valorTotal)} • 50%: R$ ${formatarMoedaBr(info.sinal50)}`;
       }
 
       const inputSinal = document.getElementById("agSinalPago");
@@ -1483,11 +1607,9 @@
 
     function popularSelectsAg() {
       const selSrv = document.getElementById("agTranca");
-      selSrv.innerHTML = est.servicos.map((s, i) => {
-        const durM = Number(s.medioMin) || 180;
-        const hrs = (durM / 60).toFixed(1).replace(".0", "");
-        return `<option value="${i}">${s.nome} (${s.categoria} • ${hrs}h)</option>`;
-      }).join("");
+      selSrv.innerHTML = est.servicos.map((s, i) =>
+        `<option value="${i}">${s.nome} (${s.categoria} • ${formatarHoras(s.medioHoras)} • R$ ${formatarMoedaBr(s.precoMedio)})</option>`
+      ).join("");
 
       const selCli = document.getElementById("agCliente");
       selCli.innerHTML = est.clientes.map((c, i) => `<option value="${i}">${c.nome}</option>`).join("");
@@ -1655,29 +1777,32 @@
 
     function limparFormServico() {
       document.getElementById("srvIdxEdicao").value = "-1";
-      document.getElementById("srvNome").value = "";
+      ["srvNome", "srvCurtoHoras", "srvMedioHoras", "srvLongoHoras", "srvPrecoC", "srvPrecoM", "srvPrecoL"].forEach(id => {
+        document.getElementById(id).value = "";
+      });
       document.getElementById("srvCat").value = "Feminino";
-      document.getElementById("srvCurtoMin").value = "120";
-      document.getElementById("srvMedioMin").value = "180";
-      document.getElementById("srvLongoMin").value = "240";
-      document.getElementById("srvPrecoC").value = "120";
-      document.getElementById("srvPrecoM").value = "150";
-      document.getElementById("srvPrecoL").value = "180";
-      document.getElementById("btnSalvarSrv").textContent = "Adicionar";
+      document.getElementById("btnSalvarSrv").textContent = "Salvar & Sincronizar";
     }
 
     function salvarServico() {
       const nome = document.getElementById("srvNome").value.trim();
-      if (!nome) { alert("Informe o nome da trança."); return; }
+      if (!nome) { alert("Informe o nome do serviço."); return; }
+      const curtoHoras = lerDuracaoHoras(document.getElementById("srvCurtoHoras").value, null, 2);
+      const medioHoras = lerDuracaoHoras(document.getElementById("srvMedioHoras").value, null, 4);
+      const longoHoras = lerDuracaoHoras(document.getElementById("srvLongoHoras").value, null, 6);
+
       const item = {
         nome,
         categoria: document.getElementById("srvCat").value,
-        curtoMin: Math.max(15, parseInt(document.getElementById("srvCurtoMin").value || "120", 10)),
-        medioMin: Math.max(15, parseInt(document.getElementById("srvMedioMin").value || "180", 10)),
-        longoMin: Math.max(15, parseInt(document.getElementById("srvLongoMin").value || "240", 10)),
-        precoCurto: parseInt(document.getElementById("srvPrecoC").value || "120", 10) || 0,
-        precoMedio: parseInt(document.getElementById("srvPrecoM").value || "150", 10) || 0,
-        precoLongo: parseInt(document.getElementById("srvPrecoL").value || "180", 10) || 0
+        curtoHoras,
+        medioHoras,
+        longoHoras,
+        curtoMin: horasParaMinutos(curtoHoras),
+        medioMin: horasParaMinutos(medioHoras),
+        longoMin: horasParaMinutos(longoHoras),
+        precoCurto: lerNumero(document.getElementById("srvPrecoC").value, 0),
+        precoMedio: lerNumero(document.getElementById("srvPrecoM").value, 0),
+        precoLongo: lerNumero(document.getElementById("srvPrecoL").value, 0)
       };
       const idx = parseInt(document.getElementById("srvIdxEdicao").value, 10);
       if (idx >= 0 && est.servicos[idx]) est.servicos[idx] = item;
@@ -1693,12 +1818,12 @@
       document.getElementById("srvIdxEdicao").value = String(idx);
       document.getElementById("srvNome").value = s.nome;
       document.getElementById("srvCat").value = s.categoria || "Feminino";
-      document.getElementById("srvCurtoMin").value = s.curtoMin;
-      document.getElementById("srvMedioMin").value = s.medioMin;
-      document.getElementById("srvLongoMin").value = s.longoMin;
-      document.getElementById("srvPrecoC").value = s.precoCurto;
-      document.getElementById("srvPrecoM").value = s.precoMedio;
-      document.getElementById("srvPrecoL").value = s.precoLongo;
+      document.getElementById("srvCurtoHoras").value = String(s.curtoHoras ?? "");
+      document.getElementById("srvMedioHoras").value = String(s.medioHoras ?? "");
+      document.getElementById("srvLongoHoras").value = String(s.longoHoras ?? "");
+      document.getElementById("srvPrecoC").value = String(s.precoCurto ?? "");
+      document.getElementById("srvPrecoM").value = String(s.precoMedio ?? "");
+      document.getElementById("srvPrecoL").value = String(s.precoLongo ?? "");
       document.getElementById("btnSalvarSrv").textContent = "Salvar Edição";
     }
 
@@ -1883,19 +2008,19 @@
         .map((s, idx) => ({ ...s, _idx: idx }))
         .filter(s => filtroSrvAtual === "Todos" || (s.categoria || "Feminino") === filtroSrvAtual);
 
-      document.getElementById("listaServicos").innerHTML = servicosFiltrados.map(s => `
+      document.getElementById("listaServicos").innerHTML = servicosFiltrados.length ? servicosFiltrados.map(s => `
         <div class="card-item">
           <div class="card-topo">
             <div class="card-tit">${s.nome}</div>
             <span class="badge-ouro">${s.categoria || "Feminino"}</span>
           </div>
-          <div class="card-sub">Curto: ${s.curtoMin}m (R$ ${s.precoCurto}) • Médio: ${s.medioMin}m (R$ ${s.precoMedio}) • Longo: ${s.longoMin}m (R$ ${s.precoLongo})</div>
+          <div class="card-sub">Curto: ${formatarHoras(s.curtoHoras)} (R$ ${formatarMoedaBr(s.precoCurto)}) • Médio: ${formatarHoras(s.medioHoras)} (R$ ${formatarMoedaBr(s.precoMedio)}) • Longo: ${formatarHoras(s.longoHoras)} (R$ ${formatarMoedaBr(s.precoLongo)})</div>
           <div class="card-acoes">
             <button type="button" class="btn btn-sec btn-sm" onclick="editarServico(${s._idx})">Editar</button>
             <button type="button" class="btn btn-del btn-sm" onclick="excluirServico(${s._idx})">Remover</button>
           </div>
         </div>
-      `).join("");
+      `).join("") : `<div class="card-sub">Nenhum serviço encontrado no Supabase para este filtro.</div>`;
 
       document.getElementById("listaEstoque").innerHTML = est.estoque.map((it, i) => `
         <div class="card-item">
