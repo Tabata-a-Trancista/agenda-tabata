@@ -60,6 +60,44 @@
       margin-top: 2px;
     }
 
+    .topo-dir {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .player-mini {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 6px;
+    }
+
+    .btn-player {
+      background: var(--roxo);
+      border: 1px solid var(--lilas);
+      color: #fff;
+      border-radius: 999px;
+      height: 26px;
+      min-width: 26px;
+      padding: 0 7px;
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn-player.sec {
+      background: var(--card-2);
+      border-color: var(--border);
+      color: var(--suave);
+    }
+
     .pill-relogio {
       background: var(--card);
       border: 1px solid var(--lilas);
@@ -383,7 +421,13 @@
       <div class="topo-titulo">Agenda • Tabata Atrancista</div>
       <div class="topo-sub" id="subTopo">Modo Celular • Sincronizando...</div>
     </div>
-    <div class="pill-relogio" id="relogio">00:00</div>
+    <div class="topo-dir">
+      <div class="player-mini" id="playerMusicaSite">
+        <button class="btn-player" id="btnPlayMusicaSite" onclick="alternarMusicaSite()" title="Tocar/Pausar música">▶</button>
+        <button class="btn-player sec" id="btnProxMusicaSite" onclick="proximaMusicaSite()" title="Próxima música">⏭</button>
+      </div>
+      <div class="pill-relogio" id="relogio">00:00</div>
+    </div>
   </header>
 
   <main class="container">
@@ -666,6 +710,132 @@
     const MESES = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
     const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sab"];
 
+    // Mesma pasta "musicas" com arquivos .wav
+    const PASTA_MUSICAS_SITE = "musicas";
+    const ARQUIVOS_WAV_SITE = [
+      "1.wav", "2.wav", "3.wav", "4.wav", "5.wav",
+      "6.wav", "7.wav", "8.wav", "9.wav", "10.wav",
+      "11.wav", "12.wav", "13.wav", "14.wav", "15.wav",
+      "16.wav", "17.wav", "18.wav", "19.wav", "20.wav"
+    ];
+
+    const audioPlayerSite = new Audio();
+    audioPlayerSite.preload = "auto";
+    audioPlayerSite.volume = 1.0;
+
+    let filaWavSite = [];
+    let posFilaWavSite = 0;
+    let idxWavAtualSite = 0;
+    let musicaTocandoSite = false;
+    let statusMusicaSite = "";
+
+    function construirFilaWavSite(manterIdx = -1) {
+      filaWavSite = ARQUIVOS_WAV_SITE.map((_, i) => i);
+      for (let i = filaWavSite.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [filaWavSite[i], filaWavSite[j]] = [filaWavSite[j], filaWavSite[i]];
+      }
+      if (manterIdx >= 0 && filaWavSite.length > 1 && filaWavSite[0] === manterIdx) {
+        const ultimo = filaWavSite.length - 1;
+        [filaWavSite[0], filaWavSite[ultimo]] = [filaWavSite[ultimo], filaWavSite[0]];
+      }
+      posFilaWavSite = 0;
+      idxWavAtualSite = filaWavSite[0] ?? 0;
+    }
+
+    function atualizarBotaoMusicaSite() {
+      const btnPlay = document.getElementById("btnPlayMusicaSite");
+      if (btnPlay) {
+        btnPlay.textContent = musicaTocandoSite ? "❚❚" : "▶";
+      }
+      const sub = document.getElementById("subTopo");
+      if (sub && statusMusicaSite) {
+        sub.textContent = statusMusicaSite;
+      }
+    }
+
+    async function tocarWavPorIndiceSite(idx) {
+      if (!ARQUIVOS_WAV_SITE.length) return;
+      idx = ((idx % ARQUIVOS_WAV_SITE.length) + ARQUIVOS_WAV_SITE.length) % ARQUIVOS_WAV_SITE.length;
+      idxWavAtualSite = idx;
+      const nomeArq = ARQUIVOS_WAV_SITE[idx];
+      const urlArq = `${PASTA_MUSICAS_SITE}/${encodeURIComponent(nomeArq)}`;
+
+      audioPlayerSite.pause();
+      audioPlayerSite.src = urlArq;
+      audioPlayerSite.load();
+
+      try {
+        await audioPlayerSite.play();
+        musicaTocandoSite = true;
+        statusMusicaSite = `Tocando WAV: ${nomeArq}`;
+        atualizarBotaoMusicaSite();
+        return true;
+      } catch (err) {
+        musicaTocandoSite = false;
+        statusMusicaSite = `Toque ▶ para liberar som (${nomeArq})`;
+        atualizarBotaoMusicaSite();
+        return false;
+      }
+    }
+
+    async function alternarMusicaSite() {
+      if (musicaTocandoSite && !audioPlayerSite.paused) {
+        audioPlayerSite.pause();
+        musicaTocandoSite = false;
+        statusMusicaSite = "Música pausada";
+        atualizarBotaoMusicaSite();
+        return;
+      }
+
+      if (!filaWavSite.length) {
+        construirFilaWavSite(-1);
+      }
+
+      if (audioPlayerSite.src && audioPlayerSite.paused && audioPlayerSite.currentTime > 0 && !audioPlayerSite.ended) {
+        try {
+          await audioPlayerSite.play();
+          musicaTocandoSite = true;
+          statusMusicaSite = `Tocando WAV: ${ARQUIVOS_WAV_SITE[idxWavAtualSite]}`;
+          atualizarBotaoMusicaSite();
+          return;
+        } catch {}
+      }
+
+      const alvoIdx = filaWavSite[posFilaWavSite] ?? idxWavAtualSite;
+      await tocarWavPorIndiceSite(alvoIdx);
+    }
+
+    async function proximaMusicaSite() {
+      if (!filaWavSite.length) {
+        construirFilaWavSite(idxWavAtualSite);
+      } else {
+        posFilaWavSite++;
+        if (posFilaWavSite >= filaWavSite.length) {
+          construirFilaWavSite(idxWavAtualSite);
+        }
+      }
+      const proxIdx = filaWavSite[posFilaWavSite] ?? 0;
+      await tocarWavPorIndiceSite(proxIdx);
+    }
+
+    audioPlayerSite.addEventListener("ended", () => {
+      proximaMusicaSite();
+    });
+
+    audioPlayerSite.addEventListener("error", () => {
+      if (!musicaTocandoSite) return;
+      posFilaWavSite++;
+      if (posFilaWavSite < filaWavSite.length) {
+        tocarWavPorIndiceSite(filaWavSite[posFilaWavSite]);
+      } else {
+        musicaTocandoSite = false;
+        atualizarBotaoMusicaSite();
+      }
+    });
+
+    construirFilaWavSite(-1);
+
     let editAgIdx = -1;
 
     function dadosPadrao() {
@@ -760,13 +930,13 @@
           });
         }
         if (res.ok) {
-          document.getElementById("subTopo").textContent = "Modo Celular • Conectado ao Supabase";
+          document.getElementById("subTopo").textContent = statusMusicaSite || "Modo Celular • Conectado ao Supabase";
         } else {
           const erroTxt = await res.text().catch(() => "");
           document.getElementById("subTopo").textContent = `Modo Celular • Erro ${res.status}: ${erroTxt.slice(0, 45) || "ao enviar nuvem"}`;
         }
       } catch {
-        document.getElementById("subTopo").textContent = "Modo Celular • Sem internet (salvo local)";
+        document.getElementById("subTopo").textContent = statusMusicaSite || "Modo Celular • Sem internet (salvo local)";
       }
     }
 
@@ -789,12 +959,12 @@
           est = { ...dadosPadrao(), ...linhas[0].dados };
           localStorage.setItem(CHAVE_STORAGE, JSON.stringify(est));
           renderTudo();
-          document.getElementById("subTopo").textContent = "Modo Celular • Conectado ao Supabase";
+          document.getElementById("subTopo").textContent = statusMusicaSite || "Modo Celular • Conectado ao Supabase";
         } else {
           await enviarParaSupabase();
         }
       } catch {
-        document.getElementById("subTopo").textContent = "Modo Celular • Offline (dados locais)";
+        document.getElementById("subTopo").textContent = statusMusicaSite || "Modo Celular • Offline (dados locais)";
       }
     }
 
@@ -1306,6 +1476,7 @@
       const sinais = est.registros.reduce((acc, r) => acc + (r.sinalPago ? Math.floor((r.valorTotal || 0) / 2) : 0), 0);
       document.getElementById("finBruto").textContent = `R$ ${bruto},00`;
       document.getElementById("finSinais").textContent = `R$ ${sinais},00`;
+      atualizarBotaoMusicaSite();
     }
 
     function atualizarRelogio() {
