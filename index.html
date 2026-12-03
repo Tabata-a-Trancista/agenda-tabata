@@ -1628,7 +1628,7 @@
     }
 
     function ehFolgaDomingo(ano, mes0, dia) {
-      return new Date(ano, mes0, dia).getDay() === 0;
+      return false;
     }
 
     function hhmmParaMin(txt) {
@@ -1770,7 +1770,7 @@
 
     function calcularResumoAgendamentoAtual() {
       const srv = est.servicos[parseInt(document.getElementById("agTranca").value || "0", 10)] || est.servicos[0] || null;
-      sincizarControlesPorServico(srv);
+      sincronizarControlesPorServico(srv);
 
       const tam = srv && srv.tipoMedida === "variacao_unica" ? "Medio" : document.getElementById("agTamanho").value;
       const dif = document.getElementById("agDif").value;
