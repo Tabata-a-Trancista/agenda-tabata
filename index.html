@@ -6,18 +6,24 @@
   <title>Agenda Mobile • Tabata Atrancista</title>
   <style>
     :root {
-      --bg: #0d0816;
-      --panel: #150d24;
-      --card: #1c1130;
-      --card-2: #281646;
-      --border: #42286a;
-      --lilas: #c084fc;
-      --roxo: #7e22ce;
-      --roxo-ativo: #581c87;
-      --txt: #f8f4ff;
-      --suave: #c4b0ee;
+      --bg: #050507;
+      --panel: #0d0c10;
+      --card: #141218;
+      --card-2: #1c1822;
+      --border: rgba(212, 175, 55, 0.34);
+      --ouro: #d4af37;
+      --ouro-brilho: #fff0a8;
+      --ouro-escuro: #7a5c14;
+      --txt: #fffdf5;
+      --suave: #d6c588;
       --ok: #22c55e;
       --warn: #f43f5e;
+      --glitter:
+        radial-gradient(circle at 14% 18%, rgba(255, 248, 200, 0.22) 0 1.2px, transparent 1.8px),
+        radial-gradient(circle at 78% 14%, rgba(212, 175, 55, 0.24) 0 1.5px, transparent 2.2px),
+        radial-gradient(circle at 42% 68%, rgba(255, 236, 150, 0.16) 0 1.1px, transparent 1.7px),
+        radial-gradient(circle at 88% 76%, rgba(255, 250, 215, 0.20) 0 1.3px, transparent 2px),
+        radial-gradient(circle at 24% 86%, rgba(212, 175, 55, 0.18) 0 1.2px, transparent 1.9px);
     }
 
     * {
@@ -27,49 +33,66 @@
 
     body {
       margin: 0;
-      padding: 0 0 82px 0;
+      padding: 0 0 86px 0;
       font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-      background: var(--bg);
+      background-color: var(--bg);
+      background-image:
+        var(--glitter),
+        linear-gradient(180deg, #09080c 0%, #050507 55%, #070609 100%);
+      background-size: 220px 220px, 100% 100%;
       color: var(--txt);
       min-height: 100vh;
     }
 
+    .texto-ouro {
+      background: linear-gradient(135deg, #fff4be 0%, #f0c94b 38%, #c9971c 72%, #fff3b0 100%);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    /* TELA DE LOGIN MOBILE */
     .login-tela {
       min-height: 100vh;
       padding: 20px 14px;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: radial-gradient(circle at top, #281646 0%, #0d0816 70%);
+      background-color: #050507;
+      background-image:
+        var(--glitter),
+        radial-gradient(circle at top, rgba(212, 175, 55, 0.22) 0%, rgba(5, 5, 7, 0.96) 68%);
+      background-size: 200px 200px, 100% 100%;
     }
 
     .login-box {
       width: 100%;
       max-width: 420px;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      padding: 18px 16px;
+      background: linear-gradient(165deg, rgba(24, 20, 30, 0.96) 0%, rgba(10, 9, 13, 0.98) 100%);
+      border: 1px solid rgba(255, 232, 133, 0.55);
+      border-radius: 20px;
+      padding: 20px 16px;
       display: flex;
       flex-direction: column;
       gap: 12px;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72), 0 0 24px rgba(212, 175, 55, 0.14);
     }
 
     .login-badge {
       align-self: flex-start;
-      background: var(--card-2);
-      border: 1px solid var(--lilas);
-      color: var(--lilas);
+      background: linear-gradient(135deg, rgba(212, 175, 55, 0.22), rgba(122, 92, 20, 0.25));
+      border: 1px solid rgba(255, 236, 153, 0.65);
+      color: var(--ouro-brilho);
       font-size: 11px;
       font-weight: 700;
-      padding: 4px 10px;
+      padding: 4px 11px;
       border-radius: 999px;
+      letter-spacing: 0.3px;
     }
 
     .login-titulo {
-      font-size: 18px;
-      font-weight: 700;
+      font-size: 19px;
+      font-weight: 800;
       line-height: 1.25;
     }
 
@@ -81,37 +104,42 @@
 
     .login-erro {
       font-size: 12px;
-      color: #fda4af;
-      background: rgba(127, 29, 29, 0.45);
+      color: #fecdd3;
+      background: rgba(127, 29, 29, 0.52);
       border: 1px solid #fb7185;
       border-radius: 10px;
       padding: 8px 10px;
       min-height: 18px;
     }
 
+    /* TOPO MOBILE */
     .topo {
       position: sticky;
       top: 0;
       z-index: 20;
-      background: rgba(21, 13, 36, 0.96);
+      background:
+        var(--glitter),
+        linear-gradient(180deg, rgba(18, 15, 24, 0.98) 0%, rgba(10, 9, 13, 0.98) 100%);
+      background-size: 180px 180px, 100% 100%;
       backdrop-filter: blur(8px);
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid rgba(255, 232, 133, 0.45);
       padding: 12px 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.6);
     }
 
     .topo-titulo {
       font-size: 15px;
-      font-weight: 700;
+      font-weight: 800;
       line-height: 1.2;
     }
 
     .topo-sub {
       font-size: 11px;
-      color: var(--lilas);
+      color: var(--ouro-brilho);
       margin-top: 2px;
     }
 
@@ -132,15 +160,15 @@
     }
 
     .btn-player {
-      background: var(--roxo);
-      border: 1px solid var(--lilas);
-      color: #fff;
+      background: linear-gradient(135deg, #f3ce52 0%, #c69214 65%, #ffe999 100%);
+      border: 1px solid #fff0a8;
+      color: #140f03;
       border-radius: 999px;
       height: 26px;
       min-width: 26px;
       padding: 0 7px;
       font-size: 11px;
-      font-weight: 700;
+      font-weight: 800;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
@@ -150,17 +178,17 @@
     .btn-player.sec {
       background: var(--card-2);
       border-color: var(--border);
-      color: var(--suave);
+      color: var(--ouro-brilho);
     }
 
     .pill-relogio {
-      background: var(--card);
-      border: 1px solid var(--lilas);
-      color: var(--lilas);
+      background: linear-gradient(135deg, rgba(212, 175, 55, 0.18), rgba(20, 18, 24, 0.95));
+      border: 1px solid rgba(255, 236, 153, 0.6);
+      color: var(--ouro-brilho);
       border-radius: 999px;
       padding: 6px 10px;
       font-size: 12px;
-      font-weight: 700;
+      font-weight: 800;
       white-space: nowrap;
     }
 
@@ -180,10 +208,14 @@
     }
 
     .resumo-card {
-      background: var(--panel);
+      background:
+        var(--glitter),
+        linear-gradient(155deg, rgba(24, 20, 31, 0.95) 0%, rgba(11, 10, 14, 0.98) 100%);
+      background-size: 160px 160px, 100% 100%;
       border: 1px solid var(--border);
       border-radius: 14px;
       padding: 10px;
+      box-shadow: inset 0 1px 0 rgba(255, 240, 168, 0.16);
     }
 
     .resumo-lbl {
@@ -194,18 +226,22 @@
 
     .resumo-val {
       font-size: 14px;
-      font-weight: 700;
-      color: var(--txt);
+      font-weight: 800;
+      color: var(--ouro-brilho);
     }
 
     .box {
-      background: var(--panel);
+      background:
+        var(--glitter),
+        linear-gradient(160deg, rgba(19, 16, 25, 0.96) 0%, rgba(10, 9, 13, 0.98) 100%);
+      background-size: 210px 210px, 100% 100%;
       border: 1px solid var(--border);
       border-radius: 16px;
       padding: 12px;
       display: flex;
       flex-direction: column;
       gap: 10px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 240, 168, 0.14);
     }
 
     .box-header {
@@ -218,7 +254,8 @@
 
     .box-titulo {
       font-size: 14px;
-      font-weight: 700;
+      font-weight: 800;
+      color: var(--ouro-brilho);
     }
 
     .meses-scroll {
@@ -242,9 +279,9 @@
       cursor: pointer;
     }
     .btn-mes.ativo {
-      background: var(--roxo);
-      border-color: var(--lilas);
-      color: #fff;
+      background: linear-gradient(135deg, #f3ce52 0%, #c69214 70%, #ffe999 100%);
+      border-color: #fff0a8;
+      color: #140f03;
     }
 
     .dias-grid {
@@ -260,7 +297,7 @@
       color: var(--suave);
       padding: 2px 0;
     }
-    .dia-sem.dom { color: #f472b6; }
+    .dia-sem.dom { color: #fbbf24; }
 
     .btn-dia {
       background: var(--card);
@@ -282,12 +319,13 @@
       cursor: default;
     }
     .btn-dia.sel {
-      border: 2px solid var(--lilas);
-      background: var(--card-2);
+      border: 2px solid var(--ouro-brilho);
+      background: linear-gradient(160deg, #2b2210 0%, #17131d 100%);
+      box-shadow: 0 0 12px rgba(212, 175, 55, 0.25);
     }
     .btn-dia.folga {
-      background: #48162e;
-      border-color: #9d174d;
+      background: #2f1119;
+      border-color: #9f1239;
     }
     .dia-num {
       font-size: 12px;
@@ -295,10 +333,12 @@
     }
     .dia-tag {
       font-size: 9px;
+      font-weight: 700;
       padding: 1px 4px;
       border-radius: 6px;
-      background: var(--roxo-ativo);
-      color: #fff;
+      background: rgba(212, 175, 55, 0.22);
+      border: 1px solid rgba(255, 240, 168, 0.35);
+      color: var(--ouro-brilho);
       max-width: 100%;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -306,6 +346,7 @@
     }
     .btn-dia.folga .dia-tag {
       background: #881337;
+      border-color: #fda4af;
       color: #ffe4e6;
     }
 
@@ -335,7 +376,7 @@
 
     input, select, textarea {
       width: 100%;
-      background: #1e1234;
+      background: #121017;
       color: var(--txt);
       border: 1px solid var(--border);
       border-radius: 10px;
@@ -345,7 +386,8 @@
     }
 
     input:focus, select:focus, textarea:focus {
-      border-color: var(--lilas);
+      border-color: var(--ouro-brilho);
+      box-shadow: 0 0 0 2px rgba(212, 175, 55, 0.16);
     }
 
     textarea {
@@ -354,28 +396,35 @@
     }
 
     .btn {
-      border: 1px solid var(--lilas);
-      background: var(--roxo);
-      color: #fff;
+      border: 1px solid #fff0a8;
+      background: linear-gradient(135deg, #f3ce52 0%, #c69214 68%, #ffe999 100%);
+      color: #140f03;
       border-radius: 11px;
       padding: 10px 12px;
       font-size: 13px;
-      font-weight: 700;
+      font-weight: 800;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
+      box-shadow: 0 4px 14px rgba(212, 175, 55, 0.22);
     }
 
     .btn:active {
       transform: scale(0.99);
     }
 
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
     .btn-sec {
       background: var(--card);
       border-color: var(--border);
-      color: var(--txt);
+      color: var(--ouro-brilho);
+      box-shadow: none;
     }
 
     .btn-sm {
@@ -387,15 +436,22 @@
     .btn-ok {
       background: #14532d;
       border-color: #4ade80;
+      color: #dcfce7;
+      box-shadow: none;
     }
 
     .btn-del {
       background: #7f1d1d;
       border-color: #fb7185;
+      color: #ffe4e6;
+      box-shadow: none;
     }
 
     .item-card {
-      background: var(--card);
+      background:
+        var(--glitter),
+        linear-gradient(155deg, rgba(23, 20, 30, 0.95) 0%, rgba(13, 12, 17, 0.98) 100%);
+      background-size: 170px 170px, 100% 100%;
       border: 1px solid var(--border);
       border-radius: 13px;
       padding: 11px;
@@ -406,7 +462,7 @@
 
     .item-card.feito {
       border-color: #4ade80;
-      background: #12261c;
+      background: linear-gradient(155deg, #12261c 0%, #0b1711 100%);
     }
 
     .item-topo {
@@ -419,6 +475,7 @@
     .item-titulo {
       font-size: 13px;
       font-weight: 700;
+      color: var(--txt);
     }
 
     .item-sub {
@@ -440,18 +497,22 @@
       left: 0;
       right: 0;
       z-index: 25;
-      background: rgba(21, 13, 36, 0.98);
-      border-top: 1px solid var(--border);
+      background:
+        var(--glitter),
+        linear-gradient(180deg, rgba(16, 14, 21, 0.98) 0%, rgba(7, 6, 9, 0.99) 100%);
+      background-size: 180px 180px, 100% 100%;
+      border-top: 1px solid rgba(255, 232, 133, 0.45);
       display: grid;
       grid-template-columns: repeat(5, 1fr);
       padding: 6px 4px;
+      box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.65);
     }
 
     .nav-btn {
       background: transparent;
-      border: none;
+      border: 1px solid transparent;
       color: var(--suave);
-      padding: 6px 2px;
+      padding: 7px 2px;
       border-radius: 10px;
       font-size: 10px;
       font-weight: 700;
@@ -463,8 +524,9 @@
     }
 
     .nav-btn.ativo {
-      background: var(--roxo-ativo);
-      color: #fff;
+      background: linear-gradient(135deg, rgba(243, 206, 82, 0.24), rgba(198, 146, 20, 0.16));
+      border-color: rgba(255, 240, 168, 0.55);
+      color: var(--ouro-brilho);
     }
 
     .oculto { display: none !important; }
@@ -474,8 +536,8 @@
   <!-- TELA DE LOGIN MOBILE -->
   <section id="telaLogin" class="login-tela">
     <form class="login-box" onsubmit="realizarLoginMobile(event)">
-      <span class="login-badge">Acesso Exclusivo • Celular</span>
-      <div class="login-titulo">Agenda • Tabata Atrancista</div>
+      <span class="login-badge">✦ Acesso Celular • Dourado &amp; Preto</span>
+      <div class="login-titulo texto-ouro">Agenda • Tabata Atrancista</div>
       <div class="login-sub">Entre com o usuário e senha para acessar a agenda sincronizada com o Supabase em todas as abas.</div>
 
       <div class="campo">
@@ -498,7 +560,7 @@
   <div id="appAutenticado" class="oculto">
     <header class="topo">
       <div>
-        <div class="topo-titulo">Agenda • Tabata Atrancista</div>
+        <div class="topo-titulo texto-ouro">Agenda • Tabata Atrancista</div>
         <div class="topo-sub" id="subTopo">Modo Celular • Sincronizando...</div>
       </div>
       <div class="topo-dir">
@@ -659,7 +721,7 @@
       <!-- ABA 3: SERVIÇOS & VALORES -->
       <section id="aba-servicos" class="aba oculto">
         <div class="box">
-          <div class="box-titulo">Serviços & Valores (Tempo + 60m Folga)</div>
+          <div class="box-titulo">Serviços &amp; Valores (Tempo + 60m Folga)</div>
           <input type="hidden" id="srvEditIdx" value="-1" />
           <div class="campo">
             <label>Nome da Trança</label>
@@ -708,7 +770,7 @@
       <!-- ABA 4: ESTOQUE DE JUMBO -->
       <section id="aba-estoque" class="aba oculto">
         <div class="box">
-          <div class="box-titulo">Estoque de Jumbo & Cabelos</div>
+          <div class="box-titulo">Estoque de Jumbo &amp; Cabelos</div>
           <input type="hidden" id="estEditIdx" value="-1" />
           <div class="row-2">
             <div class="campo">
@@ -772,7 +834,7 @@
         </div>
 
         <div class="box">
-          <div class="box-titulo">Acesso & Sessão (Celular)</div>
+          <div class="box-titulo">Acesso &amp; Sessão (Celular)</div>
           <div class="item-sub">Usuário ativo: <strong id="lblUsuarioAtivo">Tábata</strong> • Sincronizado com o Supabase.</div>
           <div class="row-2">
             <button class="btn btn-sec" onclick="sincronizarAgoraManual()">Sincronizar Agora</button>
@@ -1623,7 +1685,7 @@
         <div class="item-card ${r.concluido ? "feito" : ""}">
           <div class="item-topo">
             <div class="item-titulo">${r.horaInicio}–${r.horaTermino || ""} • ${r.cliente}</div>
-            <div class="item-titulo">R$ ${r.valorTotal},00</div>
+            <div class="item-titulo" style="color: var(--ouro-brilho);">R$ ${r.valorTotal},00</div>
           </div>
           <div class="item-sub">${r.servico} • Sinal 50%: R$ ${Math.floor(r.valorTotal / 2)},00 • Dif: ${r.dificuldadeCabelo || "Medio"}</div>
           <div class="item-sub">${r.cabeloInfo ? `Cabelo: ${r.cabeloInfo}` : "Sem cabelo"} ${r.concluido ? "• Concluído" : ""}</div>
@@ -1667,7 +1729,7 @@
         <div class="item-card" onclick="editarEstoque(${i})" style="cursor:pointer;">
           <div class="item-topo">
             <div class="item-titulo">${it.nome}</div>
-            <div class="item-titulo">${it.quantidade} pct</div>
+            <div class="item-titulo" style="color: var(--ouro-brilho);">${it.quantidade} pct</div>
           </div>
           <div class="item-sub">Unitário: R$ ${it.precoUnitario},00 • Sinal 50%: R$ ${Math.floor(it.precoUnitario / 2)},00 • Total: R$ ${it.quantidade * it.precoUnitario},00</div>
         </div>
