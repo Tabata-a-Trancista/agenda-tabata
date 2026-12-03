@@ -642,7 +642,7 @@
         <div class="box" style="margin-top:10px;">
           <div class="box-topo">
             <div class="box-titulo" id="tituloDia">Dia</div>
-            <div style="display:flex; gap:6px;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
               <button type="button" class="btn btn-sec btn-sm" id="btnFecharDia" onclick="alternarFecharDia()">Fechar Dia</button>
               <button type="button" class="btn btn-sm" id="btnNovoAg" onclick="abrirFormNovoAg()">+ Novo Agendamento</button>
             </div>
@@ -996,7 +996,7 @@
   <script>
     const SUPABASE_URL = "https://fhgaezrrhddiydtqqoar.supabase.co";
     const SUPABASE_KEY = "sb_publishable_pvG6ItIdzc6uY3ZZ3z1hNA_eGECB_Ku";
-    const CHAVE_LOCAL = "agenda_tabata_mobile_state_v7";
+    const CHAVE_LOCAL = "agenda_tabata_mobile_state_v8";
 
     const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
     const MESES_EXTENSO = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -1604,7 +1604,9 @@
         if (diasRem) est.diasInfo = { ...(est.diasInfo || {}), ...diasRem };
 
         localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
-        if (autenticadoNestaSessao) renderTudo();
+        if (autenticadoNestaSessao && document.getElementById("formAg").classList.contains("oculto")) {
+          renderTudo();
+        }
         document.getElementById("statusSync").textContent = `Sincronizado (${est.servicos.length} variações)`;
       } catch {
         document.getElementById("statusSync").textContent = "Modo local";
@@ -1845,9 +1847,15 @@
     function abrirFormNovoAg() {
       const dataIso = isoData(est.anoAtual, est.mesSelecionado, est.diaSelecionado);
       const dInfo = est.diasInfo[dataIso] || { fechado: false, obs: "" };
-      if (ehFolgaDomingo(est.anoAtual, est.mesSelecionado, est.diaSelecionado) || dInfo.fechado) {
-        alert("Dia fechado/folga.");
+      if (ehFolgaDomingo(est.anoAtual, est.mesSelecionado, est.diaSelecionado)) {
+        alert("Domingo é folga.");
         return;
+      }
+      if (dInfo.fechado) {
+        if (!confirm("Este dia está marcado como fechado. Deseja reabrir para agendar agora?")) return;
+        est.diasInfo[dataIso] = { ...dInfo, fechado: false };
+        persistirTudo();
+        renderTudo();
       }
       idxEdicaoAg = -1;
       terminoEditadoManual = false;
@@ -1872,9 +1880,7 @@
     function popularSelectsAg() {
       const selSrv = document.getElementById("agTranca");
       selSrv.innerHTML = est.servicos.map((s, i) => {
-        const rotuloTamPreco = s.tipoMedida === "variacao_unica"
-          ? `${formatarHoras(s.medioHoras)} • R$ ${formatarMoedaBr(s.precoMedio)}`
-          : `${formatarHoras(s.medioHoras)} • R$ ${formatarMoedaBr(s.precoMedio)}`;
+        const rotuloTamPreco = `${formatarHoras(s.medioHoras)} • R$ ${formatarMoedaBr(s.precoMedio)}`;
         return `<option value="${i}">${s.nome} — ${s.variacao || "Padrão"} (${s.categoria} • ${rotuloTamPreco})</option>`;
       }).join("");
 
@@ -2236,7 +2242,7 @@
       for (let d = 1; d <= totalDias; d++) {
         const dIso = isoData(est.anoAtual, est.mesSelecionado, d);
         const info = est.diasInfo[dIso] || { fechado: false, obs: "" };
-        const bloq = ehFolgaDomingo(est.anoAtual, est.mesSelecionado, d) || info.fechado;
+        const bloq = ehFolgaDomingo(est.anoAtual, est.mesSelecionado, d) || Boolean(info.fechado);
         const ags = est.registros.filter(r => r.data === dIso);
         const tag = bloq ? `<span class="dia-tag">Folga</span>` : (ags.length ? `<span class="dia-tag">${ags[0].horaInicio}</span>` : "");
         htmlDias += `<button type="button" class="btn-dia ${d === est.diaSelecionado ? "sel" : ""} ${bloq ? "folga" : ""}" onclick="est.diaSelecionado=${d};fecharFormAg();persistirTudo();renderTudo();">
@@ -2257,7 +2263,7 @@
       const btnNovo = document.getElementById("btnNovoAg");
       btnFechar.disabled = domSel;
       btnFechar.textContent = domSel ? "Domingo" : (infoSel.fechado ? "Reabrir Dia" : "Fechar Dia");
-      btnNovo.disabled = domSel || infoSel.fechado;
+      btnNovo.disabled = domSel;
 
       const agsDia = est.registros
         .map((r, idx) => ({ ...r, _idx: idx }))
@@ -2369,7 +2375,9 @@
     atualizarRelogio();
     setInterval(atualizarRelogio, 1000);
     setInterval(() => {
-      if (autenticadoNestaSessao) baixarSupabase();
+      if (autenticadoNestaSessao && document.getElementById("formAg").classList.contains("oculto")) {
+        baixarSupabase();
+      }
     }, 15000);
     aplicarTelaLogin();
     baixarSupabase();
