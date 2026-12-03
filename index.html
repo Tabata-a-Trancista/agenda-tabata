@@ -536,7 +536,7 @@
       background-size: 180px 180px, 100% 100%;
       border-top: 1px solid rgba(255, 232, 133, 0.45);
       display: grid;
-      grid-template-columns: repeat(5, 1fr);
+      grid-template-columns: repeat(6, 1fr);
       padding: 6px 4px;
     }
 
@@ -982,10 +982,23 @@
           </div>
         </div>
       </section>
+
+      <!-- ABA 6: CABELOS FEITOS -->
+      <section id="aba-feitos" class="aba oculto">
+        <div class="box">
+          <div class="box-topo">
+            <div class="box-titulo">Cabelos / Atendimentos Feitos</div>
+            <button type="button" class="btn btn-del btn-sm" onclick="limparHistoricoFeitos()">Limpar Histórico</button>
+          </div>
+          <div class="card-sub">Histórico local dos agendamentos concluídos. Não trava dias e não envia para a base.</div>
+          <div id="listaFeitos" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+      </section>
     </main>
 
     <nav class="nav-bottom">
       <button type="button" class="nav-btn ativo" id="nav-agenda" onclick="trocarAba('agenda')">Agenda</button>
+      <button type="button" class="nav-btn" id="nav-feitos" onclick="trocarAba('feitos')">Feitos</button>
       <button type="button" class="nav-btn" id="nav-clientes" onclick="trocarAba('clientes')">Clientes</button>
       <button type="button" class="nav-btn" id="nav-servicos" onclick="trocarAba('servicos')">Serviços</button>
       <button type="button" class="nav-btn" id="nav-estoque" onclick="trocarAba('estoque')">Estoque</button>
@@ -1257,7 +1270,8 @@
           { nome: "Jumbo Preto 60cm", quantidade: 15, precoUnitario: 22 },
           { nome: "Jumbo Castanho 80cm", quantidade: 12, precoUnitario: 22 }
         ],
-        registros: []
+        registros: [],
+        feitosHistorico: []
       };
     }
 
@@ -1275,6 +1289,7 @@
           mesSelecionado: typeof parsed.mesSelecionado === "number" ? parsed.mesSelecionado : hoje.mes0,
           diaSelecionado: typeof parsed.diaSelecionado === "number" ? parsed.diaSelecionado : hoje.dia,
           servicos: Array.isArray(parsed.servicos) ? parsed.servicos.map(normalizarServicoRemoto).filter(Boolean) : [],
+          feitosHistorico: Array.isArray(parsed.feitosHistorico) ? parsed.feitosHistorico : [],
           credenciais: {
             ...base.credenciais,
             ...(parsed.credenciais || {})
@@ -1426,9 +1441,10 @@
 
     async function enviarSupabase() {
       try {
+        const { feitosHistorico, ...dadosSemFeitos } = est;
         const payload = [{
           id: "principal",
-          dados: est,
+          dados: dadosSemFeitos,
           atualizado_em: new Date().toISOString()
         }];
         await fetch(`${SUPABASE_URL}/rest/v1/agenda_estado?on_conflict=id`, {
@@ -1567,6 +1583,7 @@
 
     async function baixarSupabase() {
       try {
+        const feitosLocais = Array.isArray(est.feitosHistorico) ? est.feitosHistorico : [];
         const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_estado?id=eq.principal&select=dados`, {
           headers: headersSupa()
         });
@@ -1581,6 +1598,7 @@
               ...rem,
               anoAtual: hoje.ano,
               servicos: Array.isArray(rem.servicos) ? rem.servicos.map(normalizarServicoRemoto).filter(Boolean) : est.servicos,
+              feitosHistorico: feitosLocais,
               credenciais: {
                 ...base.credenciais,
                 ...(rem.credenciais || {})
@@ -1929,7 +1947,7 @@
         horaTermino: minParaHhmm(fim),
         duracaoMin: dur,
         folgaMin: 60,
-        concluido: idxEdicaoAg >= 0 && est.registros[idxEdicaoAg] ? est.registros[idxEdicaoAg].concluido : false,
+        concluido: false,
         servico: `${info.srv ? info.srv.nome : "Trança"} (${descTam})`,
         cliente: cli ? cli.nome : "Cliente",
         cabeloInfo: (cabIdx >= 0 && est.estoque[cabIdx] && qtdPct > 0) ? `${est.estoque[cabIdx].nome} (${qtdPct} pct)` : "",
@@ -1971,9 +1989,31 @@
     }
 
     function concluirAg(idx) {
-      if (!est.registros[idx]) return;
-      est.registros[idx].concluido = !est.registros[idx].concluido;
-      persistirTudo();
+      const item = est.registros[idx];
+      if (!item) return;
+      if (!Array.isArray(est.feitosHistorico)) est.feitosHistorico = [];
+      est.feitosHistorico.unshift({
+        ...item,
+        concluido: true,
+        concluidoEm: new Date().toLocaleString("pt-BR")
+      });
+      est.registros.splice(idx, 1);
+      localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
+      renderTudo();
+    }
+
+    function excluirHistoricoFeito(idx) {
+      if (!Array.isArray(est.feitosHistorico) || !est.feitosHistorico[idx]) return;
+      est.feitosHistorico.splice(idx, 1);
+      localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
+      renderTudo();
+    }
+
+    function limparHistoricoFeitos() {
+      if (!Array.isArray(est.feitosHistorico) || !est.feitosHistorico.length) return;
+      if (!confirm("Excluir todo o histórico de cabelos feitos?")) return;
+      est.feitosHistorico = [];
+      localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
       renderTudo();
     }
 
@@ -2185,8 +2225,9 @@
     }
 
     function calcularSaldoCaixa() {
-      const base = est.registros.reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
-      return base + (Number(est.ajusteCaixa) || 0);
+      const ativos = est.registros.reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
+      const feitos = (est.feitosHistorico || []).reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
+      return ativos + feitos + (Number(est.ajusteCaixa) || 0);
     }
 
     function movimentarCaixa(sinal) {
@@ -2201,16 +2242,18 @@
 
     function definirSaldoCaixa() {
       const alvo = parseInt(document.getElementById("caixaDefinirValor").value || "0", 10);
-      const base = est.registros.reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
-      est.ajusteCaixa = alvo - base;
+      const ativos = est.registros.reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
+      const feitos = (est.feitosHistorico || []).reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
+      est.ajusteCaixa = alvo - (ativos + feitos);
       persistirTudo();
       renderTudo();
     }
 
     function encerrarZerarCaixa() {
       if (!confirm("Encerrar e zerar o saldo do caixa atual?")) return;
-      const base = est.registros.reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
-      est.ajusteCaixa = -base;
+      const ativos = est.registros.reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
+      const feitos = (est.feitosHistorico || []).reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
+      est.ajusteCaixa = -(ativos + feitos);
       persistirTudo();
       renderTudo();
     }
@@ -2243,7 +2286,7 @@
         const dIso = isoData(est.anoAtual, est.mesSelecionado, d);
         const info = est.diasInfo[dIso] || { fechado: false, obs: "" };
         const bloq = ehFolgaDomingo(est.anoAtual, est.mesSelecionado, d) || Boolean(info.fechado);
-        const ags = est.registros.filter(r => r.data === dIso);
+        const ags = est.registros.filter(r => r.data === dIso && !r.concluido);
         const tag = bloq ? `<span class="dia-tag">Folga</span>` : (ags.length ? `<span class="dia-tag">${ags[0].horaInicio}</span>` : "");
         htmlDias += `<button type="button" class="btn-dia ${d === est.diaSelecionado ? "sel" : ""} ${bloq ? "folga" : ""}" onclick="est.diaSelecionado=${d};fecharFormAg();persistirTudo();renderTudo();">
           <span class="dia-num">${d}</span>${tag}
@@ -2267,20 +2310,20 @@
 
       const agsDia = est.registros
         .map((r, idx) => ({ ...r, _idx: idx }))
-        .filter(r => r.data === dSelIso);
+        .filter(r => r.data === dSelIso && !r.concluido);
 
       document.getElementById("listaAgDia").innerHTML = agsDia.length ? agsDia.map(r => {
         const sinal = r.valorSinalPago ?? (r.sinalPago ? Math.round((r.valorTotal || 0) * 0.5) : 0);
         return `
-          <div class="card-item ${r.concluido ? "feito" : ""}">
+          <div class="card-item">
             <div class="card-topo">
               <div class="card-tit">${r.horaInicio}–${r.horaTermino || ""} • ${r.cliente}</div>
               <div class="card-tit" style="color:var(--ouro-brilho);">R$ ${formatarMoedaBr(r.valorTotal)}</div>
             </div>
             <div class="card-sub">${r.servico} • Sinal Pago: R$ ${formatarMoedaBr(sinal)} • Dif: ${r.dificuldadeCabelo || "Medio"}</div>
-            <div class="card-sub">${r.cabeloInfo ? `Cabelo: ${r.cabeloInfo}` : "Sem cabelo"} ${r.concluido ? "• Concluído" : ""}</div>
+            <div class="card-sub">${r.cabeloInfo ? `Cabelo: ${r.cabeloInfo}` : "Sem cabelo"}</div>
             <div class="card-acoes">
-              <button type="button" class="btn btn-ok btn-sm" onclick="concluirAg(${r._idx})">${r.concluido ? "Reabrir" : "Concluir"}</button>
+              <button type="button" class="btn btn-ok btn-sm" onclick="concluirAg(${r._idx})">Concluir</button>
               <button type="button" class="btn btn-sec btn-sm" onclick="editarAg(${r._idx})">Editar</button>
               <button type="button" class="btn btn-del btn-sm" onclick="excluirAg(${r._idx})">Remover</button>
             </div>
@@ -2288,12 +2331,34 @@
         `;
       }).join("") : `<div class="card-sub">Nenhum agendamento para este dia.</div>`;
 
+      const todosRegistrosFinanceiros = [...est.registros, ...(est.feitosHistorico || [])];
       const prefixoMes = `${est.anoAtual}-${String(est.mesSelecionado + 1).padStart(2, "0")}`;
-      const fatMes = est.registros.filter(r => r.data.startsWith(prefixoMes)).reduce((a, b) => a + (Number(b.valorTotal) || 0), 0);
+      const fatMes = todosRegistrosFinanceiros.filter(r => r.data.startsWith(prefixoMes)).reduce((a, b) => a + (Number(b.valorTotal) || 0), 0);
       const minOcup = agsDia.reduce((a, b) => a + (Number(b.duracaoMin) || 120) + (Number(b.folgaMin) || 60), 0);
       document.getElementById("resFatMes").textContent = `R$ ${formatarMoedaBr(fatMes)}`;
       document.getElementById("resQtdDia").textContent = String(agsDia.length);
       document.getElementById("resHorasLivres").textContent = `${Math.max(0, Math.floor((600 - minOcup) / 60))}h`;
+
+      const listaFeitosEl = document.getElementById("listaFeitos");
+      if (listaFeitosEl) {
+        const feitosArr = Array.isArray(est.feitosHistorico) ? est.feitosHistorico : [];
+        listaFeitosEl.innerHTML = feitosArr.length ? feitosArr.map((r, i) => {
+          const sinal = r.valorSinalPago ?? (r.sinalPago ? Math.round((r.valorTotal || 0) * 0.5) : 0);
+          return `
+            <div class="card-item feito">
+              <div class="card-topo">
+                <div class="card-tit">${r.data} • ${r.horaInicio}–${r.horaTermino || ""} • ${r.cliente}</div>
+                <div class="card-tit" style="color:var(--ouro-brilho);">R$ ${formatarMoedaBr(r.valorTotal)}</div>
+              </div>
+              <div class="card-sub">${r.servico} • Sinal: R$ ${formatarMoedaBr(sinal)} • Pago integralmente</div>
+              <div class="card-sub">${r.cabeloInfo ? `Cabelo: ${r.cabeloInfo}` : "Sem cabelo"}${r.concluidoEm ? ` • Feito em ${r.concluidoEm}` : ""}</div>
+              <div class="card-acoes">
+                <button type="button" class="btn btn-del btn-sm" onclick="excluirHistoricoFeito(${i})">Excluir do Histórico</button>
+              </div>
+            </div>
+          `;
+        }).join("") : `<div class="card-sub">Nenhum cabelo feito no histórico.</div>`;
+      }
 
       document.getElementById("listaClientes").innerHTML = est.clientes.map((c, i) => `
         <div class="card-item">
@@ -2354,7 +2419,7 @@
       `).join("");
 
       const saldoCaixa = calcularSaldoCaixa();
-      const totalSinais = est.registros.reduce((a, r) => a + (Number(r.valorSinalPago) || (r.sinalPago ? Math.round((Number(r.valorTotal) || 0) * 0.5) : 0)), 0);
+      const totalSinais = todosRegistrosFinanceiros.reduce((a, r) => a + (Number(r.valorSinalPago) || (r.sinalPago ? Math.round((Number(r.valorTotal) || 0) * 0.5) : 0)), 0);
       document.getElementById("caixaSaldoAtual").textContent = `R$ ${formatarMoedaBr(saldoCaixa)}`;
       document.getElementById("caixaSinaisTotal").textContent = `R$ ${formatarMoedaBr(totalSinais)}`;
       document.getElementById("caixaDefinirValor").value = String(Math.round(saldoCaixa));
