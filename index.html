@@ -51,7 +51,6 @@
 
     .oculto { display: none !important; }
 
-    /* TELA DE LOGIN */
     .login-tela {
       min-height: 100vh;
       padding: 18px 14px;
@@ -93,7 +92,6 @@
       border-radius: 999px;
     }
 
-    /* DISCO DE VINIL GIRANDO */
     @keyframes girarVinil {
       from { transform: rotate(0deg); }
       to { transform: rotate(360deg); }
@@ -116,7 +114,6 @@
       animation-play-state: running;
     }
 
-    /* TOPO */
     .topo {
       position: sticky;
       top: 0;
@@ -248,7 +245,6 @@
       text-underline-offset: 4px;
     }
 
-    /* MESES SEM ESTOURAR A TELA */
     .meses-grid {
       display: grid;
       grid-template-columns: repeat(6, 1fr);
@@ -275,7 +271,6 @@
       text-underline-offset: 2px;
     }
 
-    /* DIAS DO MÊS */
     .dias-grid {
       display: grid;
       grid-template-columns: repeat(7, 1fr);
@@ -648,11 +643,11 @@
             <div class="row-3">
               <div class="campo">
                 <label>Trança</label>
-                <select id="agTranca" onchange="recalcularTerminoESinal()"></select>
+                <select id="agTranca" onchange="aoMudarTrancaOuTamanho()"></select>
               </div>
               <div class="campo">
                 <label>Tamanho</label>
-                <select id="agTamanho" onchange="recalcularTerminoESinal()">
+                <select id="agTamanho" onchange="aoMudarTrancaOuTamanho()">
                   <option value="Curto">Curto</option>
                   <option value="Medio" selected>Médio</option>
                   <option value="Longo">Longo</option>
@@ -674,8 +669,8 @@
                 <input id="agHoraIni" type="text" inputmode="numeric" maxlength="5" value="09:00" oninput="mascaraHora(this, true)" />
               </div>
               <div class="campo">
-                <label>Término</label>
-                <input id="agHoraFim" type="text" inputmode="numeric" maxlength="5" value="13:00" oninput="mascaraHora(this, false)" />
+                <label>Término (Editável)</label>
+                <input id="agHoraFim" type="text" inputmode="numeric" maxlength="5" value="13:00" oninput="aoEditarTerminoManual(this)" />
               </div>
               <div class="campo">
                 <label>Cliente</label>
@@ -686,11 +681,11 @@
             <div class="row-2">
               <div class="campo">
                 <label>Cabelo / Jumbo</label>
-                <select id="agCabelo" onchange="recalcularTerminoESinal()"></select>
+                <select id="agCabelo"></select>
               </div>
               <div class="campo">
                 <label>Qtd Pacotes</label>
-                <select id="agQtdPct" onchange="recalcularTerminoESinal()">
+                <select id="agQtdPct">
                   <option value="0">0 pct</option>
                   <option value="1">1 pct</option>
                   <option value="2" selected>2 pct</option>
@@ -703,9 +698,9 @@
             </div>
 
             <div class="campo">
-              <label>Pagamento Sinal (50% Cabelo / Serviço)</label>
+              <label>Pagamento Sinal (50% Cabelo / Valor em R$)</label>
               <div style="display:flex; gap:6px; align-items:center;">
-                <input id="agSinalPago" type="text" inputmode="numeric" value="0,00" oninput="mascaraMoedaInteira(this)" />
+                <input id="agSinalPago" type="text" inputmode="decimal" value="0" placeholder="Ex: 2 ou 22,00" oninput="sanitizarCampoValorLivre(this)" />
                 <button type="button" class="btn btn-sec btn-sm" onclick="aplicarSinal50Cabelo()">50% Cabelo</button>
               </div>
             </div>
@@ -765,7 +760,7 @@
         </div>
       </section>
 
-      <!-- ABA 3: SERVIÇOS (FEMININO / MASCULINO) -->
+      <!-- ABA 3: SERVIÇOS -->
       <section id="aba-servicos" class="aba oculto">
         <div class="box">
           <div class="box-topo">
@@ -959,7 +954,7 @@
   <script>
     const SUPABASE_URL = "https://fhgaezrrhddiydtqqoar.supabase.co";
     const SUPABASE_KEY = "sb_publishable_pvG6ItIdzc6uY3ZZ3z1hNA_eGECB_Ku";
-    const CHAVE_LOCAL = "agenda_tabata_mobile_state_v2";
+    const CHAVE_LOCAL = "agenda_tabata_mobile_state_v3";
 
     const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
     const MESES_EXTENSO = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -1103,14 +1098,13 @@
         if (!raw) return base;
         const parsed = JSON.parse(raw);
         const hoje = obterDataSistemaReal();
-        const mesValido = typeof parsed.mesSelecionado === "number" ? parsed.mesSelecionado : hoje.mes0;
-        const diaValido = typeof parsed.diaSelecionado === "number" ? parsed.diaSelecionado : hoje.dia;
         return {
           ...base,
           ...parsed,
           anoAtual: hoje.ano,
-          mesSelecionado: mesValido,
-          diaSelecionado: diaValido,
+          mesSelecionado: typeof parsed.mesSelecionado === "number" ? parsed.mesSelecionado : hoje.mes0,
+          diaSelecionado: typeof parsed.diaSelecionado === "number" ? parsed.diaSelecionado : hoje.dia,
+          servicos: Array.isArray(parsed.servicos) && parsed.servicos.length ? parsed.servicos : base.servicos,
           credenciais: {
             ...base.credenciais,
             ...(parsed.credenciais || {})
@@ -1124,6 +1118,7 @@
     let autenticadoNestaSessao = false;
     let filtroSrvAtual = "Todos";
     let idxEdicaoAg = -1;
+    let terminoEditadoManual = false;
 
     function normTxt(s) {
       return (s || "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -1214,6 +1209,33 @@
       }
     }
 
+    async function sincronizarServicosDaTabela() {
+      try {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_servicos?select=*&limit=500`, {
+          headers: headersSupa()
+        });
+        if (!res.ok) return;
+        const rows = await res.json();
+        if (Array.isArray(rows) && rows.length > 0) {
+          const mapeados = rows
+            .filter(r => r && r.nome)
+            .map(r => ({
+              nome: String(r.nome),
+              categoria: (String(r.categoria || "").toLowerCase().includes("masc") ? "Masculino" : "Feminino"),
+              curtoMin: Number(r.curto_min ?? r.curtoMin ?? 120) || 120,
+              medioMin: Number(r.medio_min ?? r.medioMin ?? 180) || 180,
+              longoMin: Number(r.longo_min ?? r.longoMin ?? 240) || 240,
+              precoCurto: Number(r.preco_curto ?? r.precoCurto ?? 120) || 0,
+              precoMedio: Number(r.preco_medio ?? r.precoMedio ?? 150) || 0,
+              precoLongo: Number(r.preco_longo ?? r.precoLongo ?? 180) || 0
+            }));
+          if (mapeados.length > 0) {
+            est.servicos = mapeados;
+          }
+        }
+      } catch {}
+    }
+
     async function baixarSupabase() {
       try {
         const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_estado?id=eq.principal&select=dados`, {
@@ -1229,14 +1251,16 @@
             ...base,
             ...rem,
             anoAtual: hoje.ano,
+            servicos: Array.isArray(rem.servicos) && rem.servicos.length ? rem.servicos : base.servicos,
             credenciais: {
               ...base.credenciais,
               ...(rem.credenciais || {})
             }
           };
+          await sincronizarServicosDaTabela();
           localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
           if (autenticadoNestaSessao) renderTudo();
-          document.getElementById("statusSync").textContent = "Sincronizado com Supabase";
+          document.getElementById("statusSync").textContent = "Horários e dados sincronizados";
         }
       } catch {
         document.getElementById("statusSync").textContent = "Modo local";
@@ -1244,7 +1268,7 @@
     }
 
     async function sincronizarAgora() {
-      document.getElementById("statusSync").textContent = "Sincronizando...";
+      document.getElementById("statusSync").textContent = "Sincronizando horários...";
       await baixarSupabase();
       await enviarSupabase();
     }
@@ -1286,19 +1310,29 @@
         d = d.slice(0, 2) + String(mm).padStart(2, "0");
       }
       el.value = d.length > 2 ? `${d.slice(0, 2)}:${d.slice(2)}` : d;
-      if (recalc) recalcularTerminoESinal();
+      if (recalc) aoMudarTrancaOuTamanho();
     }
 
-    function mascaraMoedaInteira(el) {
-      let d = el.value.replace(/\D/g, "");
-      if (!d) { el.value = "0,00"; return; }
-      while (d.length > 1 && d.startsWith("0")) d = d.slice(1);
-      el.value = `${d},00`;
+    // Campo de valor/sinal sem travar digitação ou apagar
+    function sanitizarCampoValorLivre(el) {
+      let limpo = el.value.replace(/[^0-9,]/g, "");
+      const partes = limpo.split(",");
+      if (partes.length > 2) {
+        limpo = partes[0] + "," + partes.slice(1).join("");
+      }
+      if (partes.length === 2 && partes[1].length > 2) {
+        limpo = partes[0] + "," + partes[1].slice(0, 2);
+      }
+      if (el.value !== limpo) {
+        el.value = limpo;
+      }
     }
 
-    function lerValorMoedaInteira(el) {
-      const txt = (el.value || "0").split(/[,.]/)[0].replace(/\D/g, "");
-      return parseInt(txt || "0", 10) || 0;
+    function lerValorReaisLivre(el) {
+      const raw = (el.value || "0").trim().replace(",", ".");
+      const num = parseFloat(raw);
+      if (isNaN(num) || num < 0) return 0;
+      return Math.round(num);
     }
 
     function mascaraCpf(el) {
@@ -1329,6 +1363,40 @@
       renderTudo();
     }
 
+    function obterDuracaoTrancaSelecionada() {
+      const srv = est.servicos[parseInt(document.getElementById("agTranca").value || "0", 10)] || est.servicos[0];
+      const tam = document.getElementById("agTamanho").value;
+      if (!srv) {
+        return tam === "Curto" ? 120 : (tam === "Longo" ? 240 : 180);
+      }
+      if (tam === "Curto") return Number(srv.curtoMin) || 120;
+      if (tam === "Longo") return Number(srv.longoMin) || 240;
+      return Number(srv.medioMin) || 180;
+    }
+
+    function aoMudarTrancaOuTamanho() {
+      if (terminoEditadoManual) return;
+      const ini = hhmmParaMin(document.getElementById("agHoraIni").value);
+      const dur = obterDuracaoTrancaSelecionada();
+      if (ini !== null) {
+        document.getElementById("agHoraFim").value = minParaHhmm(ini + dur);
+      }
+    }
+
+    function aoEditarTerminoManual(el) {
+      terminoEditadoManual = true;
+      let d = el.value.replace(/\D/g, "").slice(0, 4);
+      if (d.length >= 2) {
+        const hh = Math.min(23, parseInt(d.slice(0, 2), 10));
+        d = String(hh).padStart(2, "0") + d.slice(2);
+      }
+      if (d.length === 4) {
+        const mm = Math.min(59, parseInt(d.slice(2, 4), 10));
+        d = d.slice(0, 2) + String(mm).padStart(2, "0");
+      }
+      el.value = d.length > 2 ? `${d.slice(0, 2)}:${d.slice(2)}` : d;
+    }
+
     function abrirFormNovoAg() {
       const dataIso = isoData(est.anoAtual, est.mesSelecionado, est.diaSelecionado);
       const dInfo = est.diasInfo[dataIso] || { fechado: false, obs: "" };
@@ -1337,25 +1405,31 @@
         return;
       }
       idxEdicaoAg = -1;
+      terminoEditadoManual = false;
       document.getElementById("tituloFormAg").textContent = "Novo Agendamento";
       popularSelectsAg();
       document.getElementById("agHoraIni").value = "09:00";
       document.getElementById("agTamanho").value = "Medio";
       document.getElementById("agDif").value = "Medio";
       document.getElementById("agQtdPct").value = "2";
-      document.getElementById("agSinalPago").value = "0,00";
-      recalcularTerminoESinal();
+      document.getElementById("agSinalPago").value = "0";
+      aoMudarTrancaOuTamanho();
       document.getElementById("formAg").classList.remove("oculto");
     }
 
     function fecharFormAg() {
       idxEdicaoAg = -1;
+      terminoEditadoManual = false;
       document.getElementById("formAg").classList.add("oculto");
     }
 
     function popularSelectsAg() {
       const selSrv = document.getElementById("agTranca");
-      selSrv.innerHTML = est.servicos.map((s, i) => `<option value="${i}">${s.nome} (${s.categoria})</option>`).join("");
+      selSrv.innerHTML = est.servicos.map((s, i) => {
+        const durM = Number(s.medioMin) || 180;
+        const hrs = (durM / 60).toFixed(1).replace(".0", "");
+        return `<option value="${i}">${s.nome} (${s.categoria} • ${hrs}h)</option>`;
+      }).join("");
 
       const selCli = document.getElementById("agCliente");
       selCli.innerHTML = est.clientes.map((c, i) => `<option value="${i}">${c.nome}</option>`).join("");
@@ -1365,29 +1439,18 @@
         est.estoque.map((item, i) => `<option value="${i}">${item.nome} (R$ ${item.precoUnitario})</option>`).join("");
     }
 
-    function recalcularTerminoESinal() {
-      const srv = est.servicos[parseInt(document.getElementById("agTranca").value || "0", 10)] || est.servicos[0];
-      const tam = document.getElementById("agTamanho").value;
-      const dur = !srv ? 180 : (tam === "Curto" ? srv.curtoMin : tam === "Longo" ? srv.longoMin : srv.medioMin);
-      const ini = hhmmParaMin(document.getElementById("agHoraIni").value);
-      if (ini !== null) {
-        document.getElementById("agHoraFim").value = minParaHhmm(ini + dur);
-      }
-    }
-
     function aplicarSinal50Cabelo() {
       const cabIdx = parseInt(document.getElementById("agCabelo").value || "-1", 10);
       const qtd = parseInt(document.getElementById("agQtdPct").value || "0", 10);
       if (cabIdx >= 0 && est.estoque[cabIdx] && qtd > 0) {
-        const totalCabelo = est.estoque[cabIdx].precoUnitario * qtd;
-        const sinal50 = Math.round(totalCabelo * 0.5);
-        document.getElementById("agSinalPago").value = `${sinal50},00`;
+        const totalCabelo = (Number(est.estoque[cabIdx].precoUnitario) || 0) * qtd;
+        document.getElementById("agSinalPago").value = String(Math.round(totalCabelo * 0.5));
         return;
       }
       const srv = est.servicos[parseInt(document.getElementById("agTranca").value || "0", 10)] || est.servicos[0];
       const tam = document.getElementById("agTamanho").value;
       const valSrv = !srv ? 150 : (tam === "Curto" ? srv.precoCurto : tam === "Longo" ? srv.precoLongo : srv.precoMedio);
-      document.getElementById("agSinalPago").value = `${Math.round(valSrv * 0.5)},00`;
+      document.getElementById("agSinalPago").value = String(Math.round((Number(valSrv) || 0) * 0.5));
     }
 
     function confirmarAgendamento() {
@@ -1399,21 +1462,25 @@
       }
       const srv = est.servicos[parseInt(document.getElementById("agTranca").value || "0", 10)] || est.servicos[0];
       const tam = document.getElementById("agTamanho").value;
-      let dur = !srv ? 180 : (tam === "Curto" ? srv.curtoMin : tam === "Longo" ? srv.longoMin : srv.medioMin);
+      let dur = obterDuracaoTrancaSelecionada();
       const precoSrv = !srv ? 150 : (tam === "Curto" ? srv.precoCurto : tam === "Longo" ? srv.precoLongo : srv.precoMedio);
 
       const fimInformado = hhmmParaMin(document.getElementById("agHoraFim").value);
       let fim = ini + dur;
-      if (fimInformado !== null && fimInformado > ini) {
+      if (fimInformado !== null) {
         fim = fimInformado;
-        dur = fimInformado - ini;
+        if (fimInformado > ini) {
+          dur = fimInformado - ini;
+        } else if (fimInformado < ini) {
+          dur = (fimInformado + 1440) - ini;
+        }
       }
 
       const cli = est.clientes[parseInt(document.getElementById("agCliente").value || "0", 10)];
       const cabIdx = parseInt(document.getElementById("agCabelo").value || "-1", 10);
       const qtdPct = parseInt(document.getElementById("agQtdPct").value || "0", 10);
-      const sinalPagoVal = lerValorMoedaInteira(document.getElementById("agSinalPago"));
-      const custoCab = (cabIdx >= 0 && est.estoque[cabIdx] && qtdPct > 0) ? est.estoque[cabIdx].precoUnitario * qtdPct : 0;
+      const sinalPagoVal = lerValorReaisLivre(document.getElementById("agSinalPago"));
+      const custoCab = (cabIdx >= 0 && est.estoque[cabIdx] && qtdPct > 0) ? (Number(est.estoque[cabIdx].precoUnitario) || 0) * qtdPct : 0;
 
       const reg = {
         data: isoData(est.anoAtual, est.mesSelecionado, est.diaSelecionado),
@@ -1426,7 +1493,7 @@
         cliente: cli ? cli.nome : "Cliente",
         cabeloInfo: (cabIdx >= 0 && est.estoque[cabIdx] && qtdPct > 0) ? `${est.estoque[cabIdx].nome} (${qtdPct} pct)` : "",
         dificuldadeCabelo: document.getElementById("agDif").value,
-        valorTotal: precoSrv + custoCab,
+        valorTotal: (Number(precoSrv) || 0) + custoCab,
         valorSinalPago: sinalPagoVal,
         sinalPago: sinalPagoVal > 0,
         origem: "MOBILE_WEB"
@@ -1447,12 +1514,13 @@
       const r = est.registros[idx];
       if (!r) return;
       idxEdicaoAg = idx;
+      terminoEditadoManual = true;
       popularSelectsAg();
       document.getElementById("tituloFormAg").textContent = "Editar Agendamento";
       document.getElementById("agHoraIni").value = r.horaInicio;
       document.getElementById("agHoraFim").value = r.horaTermino || "";
       document.getElementById("agDif").value = r.dificuldadeCabelo || "Medio";
-      document.getElementById("agSinalPago").value = `${r.valorSinalPago || (r.sinalPago ? Math.round((r.valorTotal || 0) / 2) : 0)},00`;
+      document.getElementById("agSinalPago").value = String(r.valorSinalPago || (r.sinalPago ? Math.round((r.valorTotal || 0) / 2) : 0));
       const posCli = est.clientes.findIndex(c => c.nome === r.cliente);
       if (posCli >= 0) document.getElementById("agCliente").value = String(posCli);
       document.getElementById("formAg").classList.remove("oculto");
