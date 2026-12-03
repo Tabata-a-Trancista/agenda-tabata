@@ -90,6 +90,7 @@
       font-weight: 700;
       padding: 4px 10px;
       border-radius: 999px;
+      white-space: nowrap;
     }
 
     @keyframes girarVinil {
@@ -499,6 +500,16 @@
       line-height: 1.35;
     }
 
+    .aviso-obs {
+      font-size: 11px;
+      color: #fde68a;
+      background: rgba(212, 175, 55, 0.12);
+      border: 1px solid rgba(255, 236, 153, 0.35);
+      border-radius: 9px;
+      padding: 6px 8px;
+      line-height: 1.35;
+    }
+
     .card-acoes {
       display: flex;
       gap: 6px;
@@ -640,19 +651,24 @@
           <div id="formAg" class="box oculto" style="background: var(--card-2);">
             <div class="box-titulo" id="tituloFormAg">Novo Agendamento</div>
 
-            <div class="row-3">
+            <div class="row-2">
               <div class="campo">
-                <label>Trança</label>
+                <label>Modelo / Variação</label>
                 <select id="agTranca" onchange="aoMudarSelecaoAgendamento()"></select>
               </div>
               <div class="campo">
-                <label>Tamanho</label>
+                <label>Tamanho / Medida</label>
                 <select id="agTamanho" onchange="aoMudarSelecaoAgendamento()">
                   <option value="Curto">Curto</option>
                   <option value="Medio" selected>Médio</option>
                   <option value="Longo">Longo</option>
                 </select>
               </div>
+            </div>
+
+            <div id="avisoServicoAg" class="aviso-obs oculto"></div>
+
+            <div class="row-3">
               <div class="campo">
                 <label>Dificuldade</label>
                 <select id="agDif" onchange="aoMudarSelecaoAgendamento()">
@@ -661,9 +677,6 @@
                   <option value="Dificil">Difícil</option>
                 </select>
               </div>
-            </div>
-
-            <div class="row-3">
               <div class="campo">
                 <label>Início</label>
                 <input id="agHoraIni" type="text" inputmode="numeric" maxlength="5" value="09:00" oninput="mascaraHora(this, true)" />
@@ -672,13 +685,13 @@
                 <label>Término (Editável)</label>
                 <input id="agHoraFim" type="text" inputmode="numeric" maxlength="5" value="13:00" oninput="aoEditarTerminoManual(this)" />
               </div>
+            </div>
+
+            <div class="row-3">
               <div class="campo">
                 <label>Cliente</label>
                 <select id="agCliente"></select>
               </div>
-            </div>
-
-            <div class="row-2">
               <div class="campo">
                 <label>Cabelo / Jumbo</label>
                 <select id="agCabelo" onchange="aoMudarSelecaoAgendamento()"></select>
@@ -767,7 +780,7 @@
       <section id="aba-servicos" class="aba oculto">
         <div class="box">
           <div class="box-topo">
-            <div class="box-titulo">Serviços, Horas &amp; Valores (Fem / Masc)</div>
+            <div class="box-titulo">Serviços, Variações, Horas &amp; Valores</div>
             <div style="display:flex; gap:5px;">
               <button type="button" class="btn btn-sm" id="filtroTodos" onclick="setFiltroSrv('Todos')">Todos</button>
               <button type="button" class="btn btn-sec btn-sm" id="filtroFem" onclick="setFiltroSrv('Feminino')">Feminino</button>
@@ -776,10 +789,10 @@
           </div>
 
           <input type="hidden" id="srvIdxEdicao" value="-1" />
-          <div class="row-2">
+          <div class="row-3">
             <div class="campo">
               <label>Nome da Trança</label>
-              <input id="srvNome" type="text" placeholder="Nome do serviço" />
+              <input id="srvNome" type="text" placeholder="Ex: Boxeadora, Topo Todo" />
             </div>
             <div class="campo">
               <label>Categoria</label>
@@ -788,36 +801,59 @@
                 <option value="Masculino">Masculino</option>
               </select>
             </div>
+            <div class="campo">
+              <label>Variação</label>
+              <input id="srvVariacao" type="text" placeholder="Ex: Sem Jumbo, Com Jumbo, Simples, Desenhada" />
+            </div>
+          </div>
+
+          <div class="row-2">
+            <div class="campo">
+              <label>Tipo de Medida</label>
+              <select id="srvTipoMedida">
+                <option value="tamanho">Curto / Médio / Longo</option>
+                <option value="variacao_unica">Variação Única / Simples / Desenhada</option>
+              </select>
+            </div>
+            <div class="campo">
+              <label>Limite de Divisões (Opcional)</label>
+              <input id="srvLimiteDiv" type="text" placeholder="Ex: Até 90 divisões" />
+            </div>
           </div>
 
           <div class="row-3">
             <div class="campo">
               <label>Curto (horas)</label>
-              <input id="srvCurtoHoras" type="text" inputmode="decimal" placeholder="Ex: 2 ou 2.5" />
+              <input id="srvCurtoHoras" type="text" inputmode="decimal" placeholder="Ex: 2 ou 0.67" />
             </div>
             <div class="campo">
               <label>Médio (horas)</label>
-              <input id="srvMedioHoras" type="text" inputmode="decimal" placeholder="Ex: 4 ou 4.5" />
+              <input id="srvMedioHoras" type="text" inputmode="decimal" placeholder="Ex: 4 ou 1.5" />
             </div>
             <div class="campo">
               <label>Longo (horas)</label>
-              <input id="srvLongoHoras" type="text" inputmode="decimal" placeholder="Ex: 6 ou 7" />
+              <input id="srvLongoHoras" type="text" inputmode="decimal" placeholder="Ex: 6 ou 2" />
             </div>
           </div>
 
           <div class="row-3">
             <div class="campo">
               <label>Valor Curto (R$)</label>
-              <input id="srvPrecoC" type="number" min="0" />
+              <input id="srvPrecoC" type="number" step="0.01" min="0" />
             </div>
             <div class="campo">
               <label>Valor Médio (R$)</label>
-              <input id="srvPrecoM" type="number" min="0" />
+              <input id="srvPrecoM" type="number" step="0.01" min="0" />
             </div>
             <div class="campo">
               <label>Valor Longo (R$)</label>
-              <input id="srvPrecoL" type="number" min="0" />
+              <input id="srvPrecoL" type="number" step="0.01" min="0" />
             </div>
+          </div>
+
+          <div class="campo">
+            <label>Observação / Regra</label>
+            <input id="srvObs" type="text" placeholder="Ex: Acima de 90 divisões via WhatsApp" />
           </div>
 
           <div class="row-2">
@@ -960,11 +996,23 @@
   <script>
     const SUPABASE_URL = "https://fhgaezrrhddiydtqqoar.supabase.co";
     const SUPABASE_KEY = "sb_publishable_pvG6ItIdzc6uY3ZZ3z1hNA_eGECB_Ku";
-    const CHAVE_LOCAL = "agenda_tabata_mobile_state_v6";
+    const CHAVE_LOCAL = "agenda_tabata_mobile_state_v7";
 
     const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
     const MESES_EXTENSO = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
     const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sab"];
+
+    const SERVICOS_BLOQUEADOS_MASCULINO = new Set([
+      "gipsy braids",
+      "goddess braids",
+      "lemonade",
+      "entrelacamento com fibra",
+      "entrelace",
+      "crochet braids com fibra",
+      "crochet braids",
+      "french curl",
+      "faux locks"
+    ]);
 
     const FAIXAS_MUSICA = Array.from({ length: 20 }, (_, i) => `${i + 1}.mp3`);
     const audioPlayer = new Audio();
@@ -1067,6 +1115,10 @@
       };
     }
 
+    function normTxt(s) {
+      return (s || "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    }
+
     function lerNumero(val, fallback = 0) {
       if (val === undefined || val === null || val === "") return fallback;
       const limpo = String(val).replace(/[^\d,.-]/g, "").replace(",", ".");
@@ -1092,16 +1144,48 @@
 
     function formatarHoras(horas) {
       const h = Number(horas) || 0;
+      const totalMin = Math.round(h * 60);
+      if (totalMin > 0 && totalMin < 60) return `${totalMin}min`;
       const str = h.toFixed(2).replace(/\.?0+$/, "").replace(".", "h");
       return str.includes("h") ? str : `${str}h`;
     }
 
+    function normalizarVariacaoNome(variacaoRaw, servicoNome) {
+      const limpo = String(variacaoRaw || "").trim();
+      const n = normTxt(limpo);
+      if (!limpo || n === "s/jumbo" || n === "s/ adicional/jumbo" || n === "sem adicional de jumbo" || n === "sem jumbo") {
+        return "Sem Jumbo";
+      }
+      if (n === "c/jumbo" || n === "c/ adicional/jumbo" || n === "com adicional de jumbo" || n === "com jumbo") {
+        return "Com Jumbo";
+      }
+      if (normTxt(servicoNome) === "ponytail" && n.includes("jumbo")) {
+        return "Somente Jumbo";
+      }
+      return limpo;
+    }
+
     function normalizarServicoRemoto(s) {
+      if (!s || typeof s !== "object") return null;
+      if (s.ativo === false) return null;
+
       const nome = String(s.nome || s.servico || s.titulo || "").trim();
       if (!nome) return null;
 
-      const catRaw = String(s.categoria || s.genero || s.tipo || "").toLowerCase();
+      const catRaw = normTxt(s.categoria || s.genero || s.tipo || "feminino");
       const categoria = catRaw.includes("masc") ? "Masculino" : "Feminino";
+
+      const nomeNorm = normTxt(nome);
+      if (categoria === "Masculino" && SERVICOS_BLOQUEADOS_MASCULINO.has(nomeNorm)) {
+        return null;
+      }
+      if (nomeNorm === "french curl" && categoria !== "Feminino") {
+        return null;
+      }
+
+      const variacao = normalizarVariacaoNome(s.variacao || s.opcao || "", nome);
+      const tipoMedidaRaw = normTxt(s.tipo_medida || s.tipoMedida || "");
+      const tipoMedida = (tipoMedidaRaw === "variacao_unica" || tipoMedidaRaw === "unica") ? "variacao_unica" : "tamanho";
 
       const curtoHoras = lerDuracaoHoras(
         s.curtoHoras ?? s.curto_horas ?? s.horas_curto ?? s.duracao_curto_horas ?? s.curto,
@@ -1111,22 +1195,29 @@
       const medioHoras = lerDuracaoHoras(
         s.medioHoras ?? s.medio_horas ?? s.horas_medio ?? s.duracao_medio_horas ?? s.medio,
         s.medioMin ?? s.medio_min ?? s.minutos_medio ?? s.duracao_medio,
-        4
+        curtoHoras
       );
       const longoHoras = lerDuracaoHoras(
         s.longoHoras ?? s.longo_horas ?? s.horas_longo ?? s.duracao_longo_horas ?? s.longo,
         s.longoMin ?? s.longo_min ?? s.minutos_longo ?? s.duracao_longo,
-        6
+        medioHoras
       );
 
       const precoBaseGenerico = lerNumero(s.preco ?? s.valor ?? s.preco_base ?? s.valor_base, 0);
       const precoCurto = lerNumero(s.precoCurto ?? s.preco_curto ?? s.valor_curto ?? s.preco_c, precoBaseGenerico);
-      const precoMedio = lerNumero(s.precoMedio ?? s.preco_medio ?? s.valor_medio ?? s.preco_m, precoBaseGenerico);
-      const precoLongo = lerNumero(s.precoLongo ?? s.preco_longo ?? s.valor_longo ?? s.preco_l, precoBaseGenerico);
+      const precoMedio = lerNumero(s.precoMedio ?? s.preco_medio ?? s.valor_medio ?? s.preco_m, precoCurto || precoBaseGenerico);
+      const precoLongo = lerNumero(s.precoLongo ?? s.preco_longo ?? s.valor_longo ?? s.preco_l, precoMedio || precoCurto || precoBaseGenerico);
+
+      const permiteJumbo = s.permite_jumbo !== undefined ? Boolean(s.permite_jumbo) : (s.permiteJumbo !== undefined ? Boolean(s.permiteJumbo) : true);
+      const limiteDivisoes = String(s.limite_divisoes ?? s.limiteDivisoes ?? "").trim();
+      const observacao = String(s.observacao ?? s.obs ?? "").trim();
 
       return {
+        id: s.id ?? null,
         nome,
         categoria,
+        variacao,
+        tipoMedida,
         curtoHoras,
         medioHoras,
         longoHoras,
@@ -1135,8 +1226,15 @@
         longoMin: horasParaMinutos(longoHoras),
         precoCurto,
         precoMedio,
-        precoLongo
+        precoLongo,
+        permiteJumbo,
+        limiteDivisoes,
+        observacao
       };
+    }
+
+    function chaveServico(item) {
+      return `${normTxt(item.nome)}::${normTxt(item.categoria)}::${normTxt(item.variacao)}`;
     }
 
     function estadoInicial() {
@@ -1192,10 +1290,6 @@
     let idxEdicaoAg = -1;
     let terminoEditadoManual = false;
     let sinalEditadoManual = false;
-
-    function normTxt(s) {
-      return (s || "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-    }
 
     function aplicarTelaLogin() {
       const telaLogin = document.getElementById("telaLogin");
@@ -1261,6 +1355,7 @@
       return {
         "Content-Type": "application/json",
         "apikey": SUPABASE_KEY,
+        "Authorization": `Bearer ${SUPABASE_KEY}`,
         ...extra
       };
     }
@@ -1271,17 +1366,57 @@
         const linhas = est.servicos.map(s => ({
           nome: s.nome,
           categoria: s.categoria,
-          curto_horas: s.curtoHoras,
-          medio_horas: s.medioHoras,
-          longo_horas: s.longoHoras,
-          curto_min: s.curtoMin,
-          medio_min: s.medioMin,
-          longo_min: s.longoMin,
-          preco_curto: s.precoCurto,
-          preco_medio: s.precoMedio,
-          preco_longo: s.precoLongo
+          variacao: s.variacao || "Sem Jumbo",
+          tipo_medida: s.tipoMedida || "tamanho",
+          curto_min: horasParaMinutos(s.curtoHoras),
+          medio_min: horasParaMinutos(s.medioHoras),
+          longo_min: horasParaMinutos(s.longoHoras),
+          preco_curto: lerNumero(s.precoCurto, 0),
+          preco_medio: lerNumero(s.precoMedio, 0),
+          preco_longo: lerNumero(s.precoLongo, 0),
+          permite_jumbo: s.permiteJumbo !== false,
+          limite_divisoes: s.limiteDivisoes || null,
+          observacao: s.observacao || null,
+          ativo: true,
+          atualizado_em: new Date().toISOString()
         }));
-        await fetch(`${SUPABASE_URL}/rest/v1/agenda_servicos?on_conflict=nome`, {
+
+        await fetch(`${SUPABASE_URL}/rest/v1/agenda_servicos?on_conflict=nome,categoria,variacao`, {
+          method: "POST",
+          headers: headersSupa({ "Prefer": "resolution=merge-duplicates,return=minimal" }),
+          body: JSON.stringify(linhas)
+        });
+      } catch {}
+    }
+
+    async function enviarEstoqueParaSupabase() {
+      try {
+        const linhas = (est.estoque || []).map(it => ({
+          nome: it.nome,
+          quantidade: Math.max(0, parseInt(it.quantidade || 0, 10)),
+          preco_unitario: lerNumero(it.precoUnitario, 0),
+          atualizado_em: new Date().toISOString()
+        }));
+        if (!linhas.length) return;
+        await fetch(`${SUPABASE_URL}/rest/v1/agenda_estoque?on_conflict=nome`, {
+          method: "POST",
+          headers: headersSupa({ "Prefer": "resolution=merge-duplicates,return=minimal" }),
+          body: JSON.stringify(linhas)
+        });
+      } catch {}
+    }
+
+    async function enviarDiasParaSupabase() {
+      try {
+        const entries = Object.entries(est.diasInfo || {});
+        if (!entries.length) return;
+        const linhas = entries.map(([data, info]) => ({
+          data,
+          fechado_manual: Boolean(info?.fechado),
+          observacao: info?.obs || "",
+          atualizado_em: new Date().toISOString()
+        }));
+        await fetch(`${SUPABASE_URL}/rest/v1/agenda_dias?on_conflict=data`, {
           method: "POST",
           headers: headersSupa({ "Prefer": "resolution=merge-duplicates,return=minimal" }),
           body: JSON.stringify(linhas)
@@ -1302,6 +1437,8 @@
           body: JSON.stringify(payload)
         });
         await enviarServicosParaSupabase();
+        await enviarEstoqueParaSupabase();
+        await enviarDiasParaSupabase();
         document.getElementById("statusSync").textContent = "Sincronizado com Supabase";
       } catch {
         document.getElementById("statusSync").textContent = "Salvo localmente (offline)";
@@ -1311,9 +1448,8 @@
     async function buscarServicosDiretoDoBanco() {
       const mapa = new Map();
 
-      // 1) Busca na tabela agenda_servicos
       try {
-        const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_servicos?select=*&limit=1000`, {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_servicos?select=*&order=id.asc&limit=1000`, {
           headers: headersSupa()
         });
         if (res.ok) {
@@ -1321,13 +1457,12 @@
           if (Array.isArray(rows)) {
             rows.forEach(r => {
               const item = normalizarServicoRemoto(r);
-              if (item) mapa.set(`${normTxt(item.categoria)}::${normTxt(item.nome)}`, item);
+              if (item) mapa.set(chaveServico(item), item);
             });
           }
         }
       } catch {}
 
-      // 2) Busca também em agenda_estado (caso o site tenha salvo servicos/catalogo lá)
       try {
         const resEst = await fetch(`${SUPABASE_URL}/rest/v1/agenda_estado?id=eq.principal&select=dados`, {
           headers: headersSupa()
@@ -1341,8 +1476,8 @@
               lista.forEach(r => {
                 const item = normalizarServicoRemoto(r);
                 if (item) {
-                  const chave = `${normTxt(item.categoria)}::${normTxt(item.nome)}`;
-                  if (!mapa.has(chave)) mapa.set(chave, item);
+                  const k = chaveServico(item);
+                  if (!mapa.has(k)) mapa.set(k, item);
                 }
               });
             }
@@ -1351,6 +1486,70 @@
       } catch {}
 
       return Array.from(mapa.values());
+    }
+
+    async function buscarEstoqueDiretoDoBanco() {
+      try {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_estoque?select=*&order=id.asc&limit=1000`, {
+          headers: headersSupa()
+        });
+        if (res.ok) {
+          const rows = await res.json();
+          if (Array.isArray(rows) && rows.length > 0) {
+            return rows.map(r => ({
+              nome: String(r.nome || "").trim(),
+              quantidade: Math.max(0, parseInt(r.quantidade ?? 0, 10)),
+              precoUnitario: lerNumero(r.preco_unitario ?? r.precoUnitario, 0)
+            })).filter(it => it.nome);
+          }
+        }
+      } catch {}
+      return null;
+    }
+
+    async function buscarClientesDiretoDoBanco() {
+      try {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_clientes?select=*&order=id.asc&limit=1000`, {
+          headers: headersSupa()
+        });
+        if (res.ok) {
+          const rows = await res.json();
+          if (Array.isArray(rows) && rows.length > 0) {
+            return rows.map(r => ({
+              nome: String(r.nome || "").trim(),
+              cpf: r.cpf || "",
+              telefone: r.telefone || "",
+              endereco: r.endereco || "",
+              preferencia: r.preferencia || ""
+            })).filter(c => c.nome);
+          }
+        }
+      } catch {}
+      return null;
+    }
+
+    async function buscarDiasDiretoDoBanco() {
+      try {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_dias?select=*&limit=1000`, {
+          headers: headersSupa()
+        });
+        if (res.ok) {
+          const rows = await res.json();
+          if (Array.isArray(rows) && rows.length > 0) {
+            const mapa = {};
+            rows.forEach(r => {
+              if (r.data) {
+                mapa[r.data] = {
+                  fechado: Boolean(r.fechado_manual),
+                  obs: r.observacao || ""
+                };
+              }
+            });
+            return mapa;
+          }
+        }
+      } catch {}
+      return null;
     }
 
     async function puxarServicosAutomatico() {
@@ -1395,9 +1594,18 @@
           est.servicos = remotos;
         }
 
+        const estRem = await buscarEstoqueDiretoDoBanco();
+        if (estRem) est.estoque = estRem;
+
+        const cliRem = await buscarClientesDiretoDoBanco();
+        if (cliRem) est.clientes = cliRem;
+
+        const diasRem = await buscarDiasDiretoDoBanco();
+        if (diasRem) est.diasInfo = { ...(est.diasInfo || {}), ...diasRem };
+
         localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
         if (autenticadoNestaSessao) renderTudo();
-        document.getElementById("statusSync").textContent = "Sincronizado com Supabase";
+        document.getElementById("statusSync").textContent = `Sincronizado (${est.servicos.length} variações)`;
       } catch {
         document.getElementById("statusSync").textContent = "Modo local";
       }
@@ -1504,12 +1712,68 @@
       renderTudo();
     }
 
+    function sincronizarControlesPorServico(srv) {
+      const selTam = document.getElementById("agTamanho");
+      const selCab = document.getElementById("agCabelo");
+      const selQtd = document.getElementById("agQtdPct");
+      const avisoEl = document.getElementById("avisoServicoAg");
+
+      if (!srv) {
+        if (avisoEl) avisoEl.classList.add("oculto");
+        return;
+      }
+
+      if (srv.tipoMedida === "variacao_unica") {
+        const rotuloUnico = (srv.variacao && srv.variacao !== "Sem Jumbo" && srv.variacao !== "Com Jumbo")
+          ? srv.variacao
+          : "Tamanho Único";
+        selTam.innerHTML = `<option value="Medio">${rotuloUnico}</option>`;
+        selTam.value = "Medio";
+        selTam.disabled = true;
+      } else {
+        const valorAtual = selTam.value || "Medio";
+        selTam.disabled = false;
+        selTam.innerHTML = `
+          <option value="Curto">Curto</option>
+          <option value="Medio">Médio</option>
+          <option value="Longo">Longo</option>
+        `;
+        selTam.value = ["Curto", "Medio", "Longo"].includes(valorAtual) ? valorAtual : "Medio";
+      }
+
+      if (srv.permiteJumbo === false) {
+        selCab.value = "-1";
+        selCab.disabled = true;
+        selQtd.value = "0";
+        selQtd.disabled = true;
+      } else {
+        selCab.disabled = false;
+        selQtd.disabled = false;
+      }
+
+      const partesAviso = [];
+      if (srv.limiteDivisoes) partesAviso.push(`Limite: ${srv.limiteDivisoes}`);
+      if (srv.observacao) partesAviso.push(srv.observacao);
+
+      if (avisoEl) {
+        if (partesAviso.length) {
+          avisoEl.textContent = partesAviso.join(" • ");
+          avisoEl.classList.remove("oculto");
+        } else {
+          avisoEl.textContent = "";
+          avisoEl.classList.add("oculto");
+        }
+      }
+    }
+
     function calcularResumoAgendamentoAtual() {
-      const srv = est.servicos[parseInt(document.getElementById("agTranca").value || "0", 10)] || est.servicos[0];
-      const tam = document.getElementById("agTamanho").value;
+      const srv = est.servicos[parseInt(document.getElementById("agTranca").value || "0", 10)] || est.servicos[0] || null;
+      sincizarControlesPorServico(srv);
+
+      const tam = srv && srv.tipoMedida === "variacao_unica" ? "Medio" : document.getElementById("agTamanho").value;
       const dif = document.getElementById("agDif").value;
-      const cabIdx = parseInt(document.getElementById("agCabelo").value || "-1", 10);
-      const qtdPct = parseInt(document.getElementById("agQtdPct").value || "0", 10);
+      const cabIdx = srv && srv.permiteJumbo === false ? -1 : parseInt(document.getElementById("agCabelo").value || "-1", 10);
+      const qtdPct = srv && srv.permiteJumbo === false ? 0 : parseInt(document.getElementById("agQtdPct").value || "0", 10);
 
       let horasSel = tam === "Curto" ? 2 : (tam === "Longo" ? 6 : 4);
       let precoBase = 0;
@@ -1607,9 +1871,12 @@
 
     function popularSelectsAg() {
       const selSrv = document.getElementById("agTranca");
-      selSrv.innerHTML = est.servicos.map((s, i) =>
-        `<option value="${i}">${s.nome} (${s.categoria} • ${formatarHoras(s.medioHoras)} • R$ ${formatarMoedaBr(s.precoMedio)})</option>`
-      ).join("");
+      selSrv.innerHTML = est.servicos.map((s, i) => {
+        const rotuloTamPreco = s.tipoMedida === "variacao_unica"
+          ? `${formatarHoras(s.medioHoras)} • R$ ${formatarMoedaBr(s.precoMedio)}`
+          : `${formatarHoras(s.medioHoras)} • R$ ${formatarMoedaBr(s.precoMedio)}`;
+        return `<option value="${i}">${s.nome} — ${s.variacao || "Padrão"} (${s.categoria} • ${rotuloTamPreco})</option>`;
+      }).join("");
 
       const selCli = document.getElementById("agCliente");
       selCli.innerHTML = est.clientes.map((c, i) => `<option value="${i}">${c.nome}</option>`).join("");
@@ -1641,10 +1908,14 @@
       }
 
       const cli = est.clientes[parseInt(document.getElementById("agCliente").value || "0", 10)];
-      const cabIdx = parseInt(document.getElementById("agCabelo").value || "-1", 10);
-      const qtdPct = parseInt(document.getElementById("agQtdPct").value || "0", 10);
+      const cabIdx = info.srv && info.srv.permiteJumbo === false ? -1 : parseInt(document.getElementById("agCabelo").value || "-1", 10);
+      const qtdPct = info.srv && info.srv.permiteJumbo === false ? 0 : parseInt(document.getElementById("agQtdPct").value || "0", 10);
       const lidoCampo = lerValorInteligenteReais(document.getElementById("agSinalPago"));
       const sinalPagoVal = lidoCampo === null ? info.sinal50 : lidoCampo;
+
+      const descTam = info.srv && info.srv.tipoMedida === "variacao_unica"
+        ? (info.srv.variacao || "Único")
+        : `${info.tam}${info.srv && info.srv.variacao ? ` • ${info.srv.variacao}` : ""}`;
 
       const reg = {
         data: isoData(est.anoAtual, est.mesSelecionado, est.diaSelecionado),
@@ -1653,7 +1924,7 @@
         duracaoMin: dur,
         folgaMin: 60,
         concluido: idxEdicaoAg >= 0 && est.registros[idxEdicaoAg] ? est.registros[idxEdicaoAg].concluido : false,
-        servico: `${info.srv ? info.srv.nome : "Trança"} (${info.tam})`,
+        servico: `${info.srv ? info.srv.nome : "Trança"} (${descTam})`,
         cliente: cli ? cli.nome : "Cliente",
         cabeloInfo: (cabIdx >= 0 && est.estoque[cabIdx] && qtdPct > 0) ? `${est.estoque[cabIdx].nome} (${qtdPct} pct)` : "",
         dificuldadeCabelo: info.dif,
@@ -1777,33 +2048,55 @@
 
     function limparFormServico() {
       document.getElementById("srvIdxEdicao").value = "-1";
-      ["srvNome", "srvCurtoHoras", "srvMedioHoras", "srvLongoHoras", "srvPrecoC", "srvPrecoM", "srvPrecoL"].forEach(id => {
+      ["srvNome", "srvVariacao", "srvLimiteDiv", "srvCurtoHoras", "srvMedioHoras", "srvLongoHoras", "srvPrecoC", "srvPrecoM", "srvPrecoL", "srvObs"].forEach(id => {
         document.getElementById(id).value = "";
       });
       document.getElementById("srvCat").value = "Feminino";
+      document.getElementById("srvTipoMedida").value = "tamanho";
       document.getElementById("btnSalvarSrv").textContent = "Salvar & Sincronizar";
     }
 
     function salvarServico() {
       const nome = document.getElementById("srvNome").value.trim();
       if (!nome) { alert("Informe o nome do serviço."); return; }
-      const curtoHoras = lerDuracaoHoras(document.getElementById("srvCurtoHoras").value, null, 2);
-      const medioHoras = lerDuracaoHoras(document.getElementById("srvMedioHoras").value, null, 4);
-      const longoHoras = lerDuracaoHoras(document.getElementById("srvLongoHoras").value, null, 6);
+      const categoria = document.getElementById("srvCat").value;
+      if (categoria === "Masculino" && SERVICOS_BLOQUEADOS_MASCULINO.has(normTxt(nome))) {
+        alert("Este serviço não está disponível no masculino.");
+        return;
+      }
+      if (normTxt(nome) === "french curl" && categoria !== "Feminino") {
+        alert("French Curl é exclusivo para o feminino.");
+        return;
+      }
 
-      const item = {
+      const curtoHoras = lerDuracaoHoras(document.getElementById("srvCurtoHoras").value, null, 2);
+      const medioHoras = lerDuracaoHoras(document.getElementById("srvMedioHoras").value, null, curtoHoras);
+      const longoHoras = lerDuracaoHoras(document.getElementById("srvLongoHoras").value, null, medioHoras);
+
+      const variacao = normalizarVariacaoNome(document.getElementById("srvVariacao").value || "Sem Jumbo", nome);
+      const tipoMedida = document.getElementById("srvTipoMedida").value || "tamanho";
+      const limiteDivisoes = document.getElementById("srvLimiteDiv").value.trim();
+      const observacao = document.getElementById("srvObs").value.trim();
+
+      const item = normalizarServicoRemoto({
         nome,
-        categoria: document.getElementById("srvCat").value,
+        categoria,
+        variacao,
+        tipo_medida: tipoMedida,
         curtoHoras,
         medioHoras,
         longoHoras,
-        curtoMin: horasParaMinutos(curtoHoras),
-        medioMin: horasParaMinutos(medioHoras),
-        longoMin: horasParaMinutos(longoHoras),
         precoCurto: lerNumero(document.getElementById("srvPrecoC").value, 0),
         precoMedio: lerNumero(document.getElementById("srvPrecoM").value, 0),
-        precoLongo: lerNumero(document.getElementById("srvPrecoL").value, 0)
-      };
+        precoLongo: lerNumero(document.getElementById("srvPrecoL").value, 0),
+        permite_jumbo: !normTxt(variacao).includes("sem adicional"),
+        limite_divisoes: limiteDivisoes,
+        observacao,
+        ativo: true
+      });
+
+      if (!item) return;
+
       const idx = parseInt(document.getElementById("srvIdxEdicao").value, 10);
       if (idx >= 0 && est.servicos[idx]) est.servicos[idx] = item;
       else est.servicos.push(item);
@@ -1818,12 +2111,16 @@
       document.getElementById("srvIdxEdicao").value = String(idx);
       document.getElementById("srvNome").value = s.nome;
       document.getElementById("srvCat").value = s.categoria || "Feminino";
+      document.getElementById("srvVariacao").value = s.variacao || "Sem Jumbo";
+      document.getElementById("srvTipoMedida").value = s.tipoMedida || "tamanho";
+      document.getElementById("srvLimiteDiv").value = s.limiteDivisoes || "";
       document.getElementById("srvCurtoHoras").value = String(s.curtoHoras ?? "");
       document.getElementById("srvMedioHoras").value = String(s.medioHoras ?? "");
       document.getElementById("srvLongoHoras").value = String(s.longoHoras ?? "");
       document.getElementById("srvPrecoC").value = String(s.precoCurto ?? "");
       document.getElementById("srvPrecoM").value = String(s.precoMedio ?? "");
       document.getElementById("srvPrecoL").value = String(s.precoLongo ?? "");
+      document.getElementById("srvObs").value = s.observacao || "";
       document.getElementById("btnSalvarSrv").textContent = "Salvar Edição";
     }
 
@@ -2006,21 +2303,35 @@
 
       const servicosFiltrados = est.servicos
         .map((s, idx) => ({ ...s, _idx: idx }))
-        .filter(s => filtroSrvAtual === "Todos" || (s.categoria || "Feminino") === filtroSrvAtual);
+        .filter(s => {
+          const cat = s.categoria || "Feminino";
+          if (cat === "Masculino" && SERVICOS_BLOQUEADOS_MASCULINO.has(normTxt(s.nome))) return false;
+          if (normTxt(s.nome) === "french curl" && cat !== "Feminino") return false;
+          return filtroSrvAtual === "Todos" || cat === filtroSrvAtual;
+        });
 
-      document.getElementById("listaServicos").innerHTML = servicosFiltrados.length ? servicosFiltrados.map(s => `
-        <div class="card-item">
-          <div class="card-topo">
-            <div class="card-tit">${s.nome}</div>
-            <span class="badge-ouro">${s.categoria || "Feminino"}</span>
+      document.getElementById("listaServicos").innerHTML = servicosFiltrados.length ? servicosFiltrados.map(s => {
+        const detalheValores = s.tipoMedida === "variacao_unica"
+          ? `${s.variacao || "Único"}: ${formatarHoras(s.medioHoras)} • R$ ${formatarMoedaBr(s.precoMedio)}`
+          : `Curto: ${formatarHoras(s.curtoHoras)} (R$ ${formatarMoedaBr(s.precoCurto)}) • Médio: ${formatarHoras(s.medioHoras)} (R$ ${formatarMoedaBr(s.precoMedio)}) • Longo: ${formatarHoras(s.longoHoras)} (R$ ${formatarMoedaBr(s.precoLongo)})`;
+
+        const obsExtra = [s.limiteDivisoes, s.observacao].filter(Boolean).join(" • ");
+
+        return `
+          <div class="card-item">
+            <div class="card-topo">
+              <div class="card-tit">${s.nome} • <span style="color:var(--ouro-brilho);">${s.variacao || "Sem Jumbo"}</span></div>
+              <span class="badge-ouro">${s.categoria || "Feminino"}</span>
+            </div>
+            <div class="card-sub">${detalheValores}</div>
+            ${obsExtra ? `<div class="aviso-obs">${obsExtra}</div>` : ""}
+            <div class="card-acoes">
+              <button type="button" class="btn btn-sec btn-sm" onclick="editarServico(${s._idx})">Editar</button>
+              <button type="button" class="btn btn-del btn-sm" onclick="excluirServico(${s._idx})">Remover</button>
+            </div>
           </div>
-          <div class="card-sub">Curto: ${formatarHoras(s.curtoHoras)} (R$ ${formatarMoedaBr(s.precoCurto)}) • Médio: ${formatarHoras(s.medioHoras)} (R$ ${formatarMoedaBr(s.precoMedio)}) • Longo: ${formatarHoras(s.longoHoras)} (R$ ${formatarMoedaBr(s.precoLongo)})</div>
-          <div class="card-acoes">
-            <button type="button" class="btn btn-sec btn-sm" onclick="editarServico(${s._idx})">Editar</button>
-            <button type="button" class="btn btn-del btn-sm" onclick="excluirServico(${s._idx})">Remover</button>
-          </div>
-        </div>
-      `).join("") : `<div class="card-sub">Nenhum serviço encontrado no Supabase para este filtro.</div>`;
+        `;
+      }).join("") : `<div class="card-sub">Nenhum serviço encontrado no Supabase para este filtro.</div>`;
 
       document.getElementById("listaEstoque").innerHTML = est.estoque.map((it, i) => `
         <div class="card-item">
