@@ -1311,7 +1311,6 @@
 
     async function efetuarLogin(ev) {
       ev.preventDefault();
-      await baixarSupabase();
       const u = document.getElementById("loginUser").value || "";
       const s = (document.getElementById("loginPass").value || "").trim();
       const erro = document.getElementById("loginErro");
@@ -1324,6 +1323,7 @@
         erro.classList.add("oculto");
         document.getElementById("loginPass").value = "";
         aplicarTelaLogin();
+        baixarSupabase();
         await iniciarMusicaAutomaticaPosLogin();
       } else {
         erro.textContent = "Usuário ou senha inválidos.";
