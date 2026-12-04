@@ -1344,9 +1344,9 @@
           }
           return { ok: true, cred: null };
         }
-        return { ok: false, cred: est.credenciais || null };
-      } catch {
-        return { ok: false, cred: est.credenciais || null };
+        return { ok: false, status: res.status, cred: est.credenciais || null };
+      } catch (err) {
+        return { ok: false, status: 0, cred: est.credenciais || null };
       }
     }
 
@@ -1397,7 +1397,7 @@
 
       try {
         let resBanco = await buscarCredencialNoBanco();
-        if (!resBanco.ok && !resBanco.cred?.senha) {
+        if (!resBanco.ok) {
           resBanco = await buscarCredencialNoBanco();
         }
 
@@ -1406,7 +1406,8 @@
         const senhaEsperada = String(credBanco?.senha || est.credenciais.senha || "").trim();
 
         if (!resBanco.ok && !senhaEsperada) {
-          erro.textContent = "Não foi possível consultar a senha no Supabase. Verifique a conexão e tente novamente.";
+          const detalhe = resBanco.status ? ` (Erro ${resBanco.status})` : "";
+          erro.textContent = `Não foi possível consultar a senha no Supabase${detalhe}. Verifique a conexão e tente novamente.`;
           erro.classList.remove("oculto");
           return;
         }
