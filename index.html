@@ -591,7 +591,7 @@
 
       <div id="loginErro" class="erro-box oculto"></div>
 
-      <button type="submit" class="btn">Entrar na Agenda</button>
+      <button type="submit" id="btnEntrarLogin" class="btn">Entrar na Agenda</button>
     </form>
   </section>
 
@@ -1322,7 +1322,8 @@
     async function buscarCredencialNoBanco() {
       try {
         const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_credenciais?id=eq.principal&select=id,usuario,senha`, {
-          headers: headersSupa()
+          cache: "no-store",
+          headers: headersSupa({ "Cache-Control": "no-cache" })
         });
         if (res.ok) {
           const rows = await res.json();
@@ -1338,12 +1339,15 @@
               if (uInput && !uInput.value && cred.usuario) {
                 uInput.value = cred.usuario;
               }
-              return cred;
+              return { ok: true, cred };
             }
           }
+          return { ok: true, cred: null };
         }
-      } catch {}
-      return est.credenciais || null;
+        return { ok: false, cred: est.credenciais || null };
+      } catch {
+        return { ok: false, cred: est.credenciais || null };
+      }
     }
 
     async function salvarCredencialNoBanco(novoU, novaS) {
@@ -1383,29 +1387,48 @@
 
     async function efetuarLogin(ev) {
       ev.preventDefault();
-      const u = document.getElementById("loginUser").value || "";
+      const u = (document.getElementById("loginUser").value || "").trim();
       const s = (document.getElementById("loginPass").value || "").trim();
       const erro = document.getElementById("loginErro");
+      const btnEntrar = document.getElementById("btnEntrarLogin");
 
-      const credBanco = await buscarCredencialNoBanco();
-      const usuarioEsperado = String(credBanco?.usuario || est.credenciais.usuario || "").trim();
-      const senhaEsperada = String(credBanco?.senha || est.credenciais.senha || "").trim();
+      erro.classList.add("oculto");
+      if (btnEntrar) btnEntrar.disabled = true;
 
-      const uOk = normTxt(u) === normTxt(usuarioEsperado);
-      const sOk = Boolean(senhaEsperada) && s === senhaEsperada;
+      try {
+        let resBanco = await buscarCredencialNoBanco();
+        if (!resBanco.ok && !resBanco.cred?.senha) {
+          resBanco = await buscarCredencialNoBanco();
+        }
 
-      if (uOk && sOk) {
-        est.credenciais = { usuario: usuarioEsperado, senha: senhaEsperada };
-        localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
-        autenticadoNestaSessao = true;
-        erro.classList.add("oculto");
-        document.getElementById("loginPass").value = "";
-        aplicarTelaLogin();
-        baixarSupabase();
-        await iniciarMusicaAutomaticaPosLogin();
-      } else {
-        erro.textContent = "Usuário ou senha inválidos.";
-        erro.classList.remove("oculto");
+        const credBanco = resBanco.cred;
+        const usuarioEsperado = String(credBanco?.usuario || est.credenciais.usuario || "").trim();
+        const senhaEsperada = String(credBanco?.senha || est.credenciais.senha || "").trim();
+
+        if (!resBanco.ok && !senhaEsperada) {
+          erro.textContent = "Não foi possível consultar a senha no Supabase. Verifique a conexão e tente novamente.";
+          erro.classList.remove("oculto");
+          return;
+        }
+
+        const uOk = normTxt(u) === normTxt(usuarioEsperado);
+        const sOk = Boolean(senhaEsperada) && s === senhaEsperada;
+
+        if (uOk && sOk) {
+          est.credenciais = { usuario: usuarioEsperado, senha: senhaEsperada };
+          localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
+          autenticadoNestaSessao = true;
+          erro.classList.add("oculto");
+          document.getElementById("loginPass").value = "";
+          aplicarTelaLogin();
+          baixarSupabase();
+          await iniciarMusicaAutomaticaPosLogin();
+        } else {
+          erro.textContent = "Usuário ou senha inválidos.";
+          erro.classList.remove("oculto");
+        }
+      } finally {
+        if (btnEntrar) btnEntrar.disabled = false;
       }
     }
 
@@ -1643,7 +1666,8 @@
     async function baixarSupabase() {
       try {
         const feitosLocais = Array.isArray(est.feitosHistorico) ? est.feitosHistorico : [];
-        const credAtual = await buscarCredencialNoBanco();
+        const resCred = await buscarCredencialNoBanco();
+        const credAtual = resCred?.cred || null;
         const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_estado?id=eq.principal&select=dados`, {
           headers: headersSupa()
         });
