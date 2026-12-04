@@ -1,4 +1,4 @@
-const CACHE_NAME = "agenda-tabata-v1";
+const CACHE_NAME = "agenda-tabata-v2";
 const ARQUIVOS_BASE = [
   "./",
   "./index.html",
@@ -25,15 +25,21 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const url = event.request.url || "";
-  if (event.request.method !== "GET" || url.endsWith(".mp3")) {
+  if (
+    event.request.method !== "GET" ||
+    url.endsWith(".mp3") ||
+    url.includes("supabase.co")
+  ) {
     return;
   }
 
   event.respondWith(
     fetch(event.request)
       .then((res) => {
-        const copia = res.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copia)).catch(() => {});
+        if (res && res.ok) {
+          const copia = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copia)).catch(() => {});
+        }
         return res;
       })
       .catch(() => caches.match(event.request))
