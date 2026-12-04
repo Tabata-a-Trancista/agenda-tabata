@@ -1254,6 +1254,43 @@
       return `${normTxt(item.nome)}::${normTxt(item.categoria)}::${normTxt(item.variacao)}`;
     }
 
+    function chaveAgendamento(r) {
+      return `${String(r.data || "").trim()}::${String(r.horaInicio || "").trim()}::${normTxt(r.cliente)}::${normTxt(r.servico)}`;
+    }
+
+    function normalizarAgendamentoRemoto(r) {
+      if (!r || typeof r !== "object") return null;
+      const data = String(r.data || r.data_agendamento || "").trim();
+      const horaInicio = String(r.horaInicio ?? r.hora_inicio ?? r.horario ?? "09:00").slice(0, 5);
+      const horaTermino = String(r.horaTermino ?? r.hora_termino ?? "").slice(0, 5);
+      const cliente = String(r.cliente || r.cliente_nome || r.nome_cliente || "Cliente").trim();
+      const servico = String(r.servico || r.servico_nome || r.tranca || "Trança").trim();
+      if (!data && !cliente && !servico) return null;
+
+      const valorTotal = lerNumero(r.valorTotal ?? r.valor_total ?? r.valor, 0);
+      const valorSinalPago = lerNumero(r.valorSinalPago ?? r.valor_sinal_pago ?? r.sinal_pago_valor, 0);
+      const sinalPago = r.sinalPago !== undefined ? Boolean(r.sinalPago) : (r.sinal_pago !== undefined ? Boolean(r.sinal_pago) : valorSinalPago > 0);
+      const concluido = r.concluido !== undefined ? Boolean(r.concluido) : false;
+
+      return {
+        id: r.id ?? null,
+        data,
+        horaInicio,
+        horaTermino,
+        duracaoMin: parseInt(r.duracaoMin ?? r.duracao_min ?? 120, 10) || 120,
+        folgaMin: parseInt(r.folgaMin ?? r.folga_min ?? 60, 10) || 60,
+        concluido,
+        servico,
+        cliente,
+        cabeloInfo: String(r.cabeloInfo ?? r.cabelo_info ?? r.cabelo ?? "").trim(),
+        dificuldadeCabelo: String(r.dificuldadeCabelo ?? r.dificuldade_cabelo ?? r.dificuldade ?? "Medio").trim(),
+        valorTotal,
+        valorSinalPago,
+        sinalPago,
+        origem: String(r.origem || "SUPABASE").trim()
+      };
+    }
+
     function estadoInicial() {
       const hoje = obterDataSistemaReal();
       return {
@@ -1461,6 +1498,52 @@
       }
     }
 
+    async function enviarClientesParaSupabase() {
+      try {
+        const linhas = (est.clientes || []).map(c => ({
+          nome: String(c.nome || "").trim(),
+          cpf: c.cpf || "",
+          telefone: c.telefone || "",
+          endereco: c.endereco || "",
+          preferencia: c.preferencia || ""
+        })).filter(c => c.nome);
+        if (!linhas.length) return;
+        await fetch(`${SUPABASE_URL}/rest/v1/agenda_clientes?on_conflict=nome`, {
+          method: "POST",
+          headers: headersSupa({ "Prefer": "resolution=merge-duplicates,return=minimal" }),
+          body: JSON.stringify(linhas)
+        });
+      } catch {}
+    }
+
+    async function enviarAgendamentosParaSupabase() {
+      try {
+        const linhas = (est.registros || []).map(r => ({
+          data: r.data,
+          hora_inicio: r.horaInicio,
+          hora_termino: r.horaTermino || "",
+          duracao_min: parseInt(r.duracaoMin || 120, 10),
+          folga_min: parseInt(r.folgaMin || 60, 10),
+          concluido: Boolean(r.concluido),
+          servico: r.servico,
+          cliente: r.cliente,
+          cabelo_info: r.cabeloInfo || "",
+          dificuldade: r.dificuldadeCabelo || "Medio",
+          valor_total: lerNumero(r.valorTotal, 0),
+          valor_sinal_pago: lerNumero(r.valorSinalPago, 0),
+          sinal_pago: Boolean(r.sinalPago),
+          origem: r.origem || "MOBILE_WEB",
+          atualizado_em: new Date().toISOString()
+        })).filter(r => r.data && r.cliente);
+        if (!linhas.length) return;
+        await fetch(`${SUPABASE_URL}/rest/v1/agenda_agendamentos`, {
+          method: "POST",
+          headers: headersSupa({ "Prefer": "resolution=merge-duplicates,return=minimal" }),
+          body: JSON.stringify(linhas)
+        });
+      } catch {}
+    }
+
     async function enviarServicosParaSupabase() {
       if (!est.servicos.length) return;
       try {
@@ -1538,9 +1621,13 @@
           headers: headersSupa({ "Prefer": "resolution=merge-duplicates,return=minimal" }),
           body: JSON.stringify(payload)
         });
-        await enviarServicosParaSupabase();
-        await enviarEstoqueParaSupabase();
-        await enviarDiasParaSupabase();
+        await Promise.all([
+          enviarClientesParaSupabase(),
+          enviarAgendamentosParaSupabase(),
+          enviarServicosParaSupabase(),
+          enviarEstoqueParaSupabase(),
+          enviarDiasParaSupabase()
+        ]);
         document.getElementById("statusSync").textContent = "Sincronizado com Supabase";
       } catch {
         document.getElementById("statusSync").textContent = "Salvo localmente (offline)";
@@ -1630,6 +1717,21 @@
       return null;
     }
 
+    async function buscarAgendamentosDiretoDoBanco() {
+      try {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_agendamentos?select=*&order=id.asc&limit=1000`, {
+          headers: headersSupa()
+        });
+        if (res.ok) {
+          const rows = await res.json();
+          if (Array.isArray(rows) && rows.length > 0) {
+            return rows.map(normalizarAgendamentoRemoto).filter(Boolean);
+          }
+        }
+      } catch {}
+      return null;
+    }
+
     async function buscarDiasDiretoDoBanco() {
       try {
         const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_dias?select=*&limit=1000`, {
@@ -1705,6 +1807,17 @@
 
         const cliRem = await buscarClientesDiretoDoBanco();
         if (cliRem) est.clientes = cliRem;
+
+        const agRem = await buscarAgendamentosDiretoDoBanco();
+        if (agRem && agRem.length > 0) {
+          const mapaAg = new Map();
+          agRem.forEach(item => mapaAg.set(chaveAgendamento(item), item));
+          (est.registros || []).forEach(localItem => {
+            const k = chaveAgendamento(localItem);
+            if (!mapaAg.has(k)) mapaAg.set(k, localItem);
+          });
+          est.registros = Array.from(mapaAg.values());
+        }
 
         const diasRem = await buscarDiasDiretoDoBanco();
         if (diasRem) est.diasInfo = { ...(est.diasInfo || {}), ...diasRem };
@@ -2105,9 +2218,28 @@
       renderTudo();
     }
 
-    function excluirAg(idx) {
+    async function removerAgendamentoNoSupabase(item) {
+      if (!item) return;
+      try {
+        if (item.id) {
+          await fetch(`${SUPABASE_URL}/rest/v1/agenda_agendamentos?id=eq.${encodeURIComponent(item.id)}`, {
+            method: "DELETE",
+            headers: headersSupa()
+          });
+        } else if (item.data && item.cliente) {
+          await fetch(`${SUPABASE_URL}/rest/v1/agenda_agendamentos?data=eq.${encodeURIComponent(item.data)}&cliente=eq.${encodeURIComponent(item.cliente)}&hora_inicio=eq.${encodeURIComponent(item.horaInicio || "")}`, {
+            method: "DELETE",
+            headers: headersSupa()
+          });
+        }
+      } catch {}
+    }
+
+    async function excluirAg(idx) {
       if (!confirm("Remover agendamento?")) return;
+      const removido = est.registros[idx];
       est.registros.splice(idx, 1);
+      await removerAgendamentoNoSupabase(removido);
       persistirTudo();
       renderTudo();
     }
@@ -2165,9 +2297,21 @@
       document.getElementById("btnSalvarCli").textContent = "Salvar Edição";
     }
 
-    function excluirCliente(idx) {
+    async function removerClienteNoSupabase(cliente) {
+      if (!cliente?.nome) return;
+      try {
+        await fetch(`${SUPABASE_URL}/rest/v1/agenda_clientes?nome=eq.${encodeURIComponent(cliente.nome)}`, {
+          method: "DELETE",
+          headers: headersSupa()
+        });
+      } catch {}
+    }
+
+    async function excluirCliente(idx) {
       if (!confirm("Excluir cliente?")) return;
+      const removido = est.clientes[idx];
       est.clientes.splice(idx, 1);
+      await removerClienteNoSupabase(removido);
       persistirTudo();
       renderTudo();
     }
@@ -2258,9 +2402,21 @@
       document.getElementById("btnSalvarSrv").textContent = "Salvar Edição";
     }
 
-    function excluirServico(idx) {
+    async function removerServicoNoSupabase(srv) {
+      if (!srv?.nome) return;
+      try {
+        await fetch(`${SUPABASE_URL}/rest/v1/agenda_servicos?nome=eq.${encodeURIComponent(srv.nome)}&categoria=eq.${encodeURIComponent(srv.categoria || "Feminino")}&variacao=eq.${encodeURIComponent(srv.variacao || "Sem Jumbo")}`, {
+          method: "DELETE",
+          headers: headersSupa()
+        });
+      } catch {}
+    }
+
+    async function excluirServico(idx) {
       if (!confirm("Remover serviço?")) return;
+      const removido = est.servicos[idx];
       est.servicos.splice(idx, 1);
+      await removerServicoNoSupabase(removido);
       persistirTudo();
       renderTudo();
     }
@@ -2305,9 +2461,21 @@
       document.getElementById("btnSalvarEst").textContent = "Salvar Edição";
     }
 
-    function excluirEstoque(idx) {
+    async function removerEstoqueNoSupabase(item) {
+      if (!item?.nome) return;
+      try {
+        await fetch(`${SUPABASE_URL}/rest/v1/agenda_estoque?nome=eq.${encodeURIComponent(item.nome)}`, {
+          method: "DELETE",
+          headers: headersSupa()
+        });
+      } catch {}
+    }
+
+    async function excluirEstoque(idx) {
       if (!confirm("Excluir item do estoque?")) return;
+      const removido = est.estoque[idx];
       est.estoque.splice(idx, 1);
+      await removerEstoqueNoSupabase(removido);
       persistirTudo();
       renderTudo();
     }
