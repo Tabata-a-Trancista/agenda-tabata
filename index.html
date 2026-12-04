@@ -1013,7 +1013,7 @@
   <script>
     const SUPABASE_URL = "https://fhgaezrrhddiydtqqoar.supabase.co";
     const SUPABASE_KEY = "sb_publishable_pvG6ItIdzc6uY3ZZ3z1hNA_eGECB_Ku";
-    const CHAVE_LOCAL = "agenda_tabata_mobile_state_v8";
+    const CHAVE_LOCAL = "agenda_tabata_mobile_state_v9";
 
     const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
     const MESES_EXTENSO = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -1311,16 +1311,17 @@
     let sinalEditadoManual = false;
 
     function headersSupa(extra = {}) {
-  const headers = {
-    "Content-Type": "application/json",
-    "apikey": SUPABASE_KEY,
-    ...extra
-  };
-  if (typeof SUPABASE_KEY === "string" && SUPABASE_KEY.startsWith("eyJ")) {
-    headers["Authorization"] = `Bearer ${SUPABASE_KEY}`;
-  }
-  return headers;
-}
+      const headers = {
+        "Content-Type": "application/json",
+        "apikey": SUPABASE_KEY,
+        ...extra
+      };
+      if (typeof SUPABASE_KEY === "string" && SUPABASE_KEY.startsWith("eyJ")) {
+        headers["Authorization"] = `Bearer ${SUPABASE_KEY}`;
+      }
+      return headers;
+    }
+
     async function buscarCredencialNoBanco() {
       try {
         const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_credenciais?id=eq.principal&select=id,usuario,senha`, {
