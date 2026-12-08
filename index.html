@@ -509,6 +509,16 @@
       line-height: 1.35;
     }
 
+    .obs-cabelo-box {
+      font-size: 11px;
+      color: #fff3b0;
+      background: rgba(212, 175, 55, 0.14);
+      border-left: 3px solid var(--ouro-brilho);
+      border-radius: 7px;
+      padding: 6px 8px;
+      line-height: 1.35;
+    }
+
     .aviso-obs {
       font-size: 11px;
       color: #fde68a;
@@ -727,6 +737,11 @@
             </div>
 
             <div class="campo">
+              <label for="agObsItem">Observação deste Agendamento / Cabelo (fica só neste cabelo)</label>
+              <input id="agObsItem" type="text" placeholder="Ex: cliente leva jumbo 70cm cor mel, dividir bem nas laterais..." />
+            </div>
+
+            <div class="campo">
               <div class="box-topo">
                 <label for="agSinalPago">Pagamento Sinal (50% Total Cabelo + Jumbo)</label>
                 <span class="card-sub" id="resumoCalculoAg">Total: R$ 0,00 • 50%: R$ 0,00</span>
@@ -746,9 +761,9 @@
           <div id="listaAgDia" style="display:flex; flex-direction:column; gap:8px;"></div>
 
           <div class="campo">
-            <label>Observações do Dia</label>
-            <textarea id="agObs" placeholder="Observações do dia..."></textarea>
-            <button type="button" class="btn btn-sec btn-sm" onclick="salvarObsDia()">Salvar Observação</button>
+            <label>Observações Gerais do Dia</label>
+            <textarea id="agObs" placeholder="Observações gerais do dia..."></textarea>
+            <button type="button" class="btn btn-sec btn-sm" onclick="salvarObsDia()">Salvar Observação do Dia</button>
           </div>
         </div>
       </section>
@@ -1025,7 +1040,7 @@
   <script>
     const SUPABASE_URL = "https://fhgaezrrhddiydtqqoar.supabase.co";
     const SUPABASE_KEY = "sb_publishable_pvG6ItIdzc6uY3ZZ3z1hNA_eGECB_Ku";
-    const CHAVE_LOCAL = "agenda_tabata_mobile_state_v12";
+    const CHAVE_LOCAL = "agenda_tabata_mobile_state_v13";
 
     const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
     const MESES_EXTENSO = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -1145,8 +1160,43 @@
       };
     }
 
+    function ehDiaPassadoNoMes(ano, mes0, dia) {
+      const hoje = obterDataSistemaReal();
+      return ano === hoje.ano && mes0 === hoje.mes0 && dia < hoje.dia;
+    }
+
     function normTxt(s) {
       return (s || "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    }
+
+    function deduplicarClientes(lista) {
+      if (!Array.isArray(lista)) return [];
+      const mapa = new Map();
+      lista.forEach(c => {
+        if (!c || typeof c !== "object") return;
+        const nomeLimpo = String(c.nome || "").trim();
+        if (!nomeLimpo) return;
+        const chave = normTxt(nomeLimpo);
+        const anterior = mapa.get(chave);
+        if (!anterior) {
+          mapa.set(chave, {
+            nome: nomeLimpo,
+            cpf: String(c.cpf || "").trim(),
+            telefone: String(c.telefone || "").trim(),
+            endereco: String(c.endereco || "").trim(),
+            preferencia: String(c.preferencia || "").trim()
+          });
+        } else {
+          mapa.set(chave, {
+            nome: anterior.nome,
+            cpf: anterior.cpf || String(c.cpf || "").trim(),
+            telefone: anterior.telefone || String(c.telefone || "").trim(),
+            endereco: anterior.endereco || String(c.endereco || "").trim(),
+            preferencia: anterior.preferencia || String(c.preferencia || "").trim()
+          });
+        }
+      });
+      return Array.from(mapa.values());
     }
 
     function lerNumero(val, fallback = 0) {
@@ -1313,6 +1363,7 @@
         servico,
         cliente,
         cabeloInfo: String(r.cabeloInfo ?? r.cabelo_info ?? r.cabelo ?? "").trim(),
+        observacaoItem: String(r.observacaoItem ?? r.observacao_item ?? r.obs_cabelo ?? "").trim(),
         dificuldadeCabelo: String(r.dificuldadeCabelo ?? r.dificuldade_cabelo ?? r.dificuldade ?? "Medio").trim(),
         valorTotal,
         valorSinalPago,
@@ -1359,6 +1410,7 @@
           anoAtual: hoje.ano,
           mesSelecionado: typeof parsed.mesSelecionado === "number" ? parsed.mesSelecionado : hoje.mes0,
           diaSelecionado: typeof parsed.diaSelecionado === "number" ? parsed.diaSelecionado : hoje.dia,
+          clientes: deduplicarClientes(parsed.clientes),
           servicos: Array.isArray(parsed.servicos) ? parsed.servicos.map(normalizarServicoRemoto).filter(Boolean) : [],
           feitosHistorico: Array.isArray(parsed.feitosHistorico) ? parsed.feitosHistorico : [],
           credenciais: {
@@ -1567,7 +1619,8 @@
     }
 
     async function enviarClientesParaSupabase() {
-      const itens = (est.clientes || []).filter(c => String(c.nome || "").trim());
+      const itens = deduplicarClientes(est.clientes);
+      est.clientes = itens;
       if (!itens.length) return;
       const linhas = itens.map(c => ({
         nome: String(c.nome).trim(),
@@ -1652,6 +1705,7 @@
       }
       syncEmAndamento = true;
       try {
+        est.clientes = deduplicarClientes(est.clientes);
         const { feitosHistorico, credenciais, ...dadosSemFeitos } = est;
         await upsertRapido(
           "agenda_estado",
@@ -1755,13 +1809,13 @@
         if (res.ok) {
           const rows = await res.json();
           if (Array.isArray(rows) && rows.length > 0) {
-            return rows.map(r => ({
+            return deduplicarClientes(rows.map(r => ({
               nome: String(r.nome || "").trim(),
               cpf: r.cpf || "",
               telefone: r.telefone || "",
               endereco: r.endereco || "",
               preferencia: r.preferencia || ""
-            })).filter(c => c.nome);
+            })));
           }
         }
       } catch {}
@@ -1824,6 +1878,7 @@
       try {
         const feitosLocais = Array.isArray(est.feitosHistorico) ? est.feitosHistorico : [];
         let registrosDoEstado = [];
+        let clientesDoEstado = [];
 
         const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_estado?id=eq.principal&select=dados`, {
           headers: headersSupa()
@@ -1837,11 +1892,13 @@
             registrosDoEstado = Array.isArray(rem.registros)
               ? rem.registros.map(normalizarAgendamentoRemoto).filter(Boolean)
               : [];
+            clientesDoEstado = deduplicarClientes(rem.clientes);
 
             est = {
               ...base,
               ...rem,
               anoAtual: hoje.ano,
+              clientes: clientesDoEstado.length ? clientesDoEstado : deduplicarClientes(est.clientes),
               servicos: Array.isArray(rem.servicos) ? rem.servicos.map(normalizarServicoRemoto).filter(Boolean) : est.servicos,
               feitosHistorico: feitosLocais,
               credenciais: {
@@ -1863,7 +1920,11 @@
 
         if (remotos.length > 0) est.servicos = remotos;
         if (estRem) est.estoque = estRem;
-        if (cliRem) est.clientes = cliRem;
+        if (cliRem && cliRem.length > 0) {
+          est.clientes = deduplicarClientes(cliRem);
+        } else {
+          est.clientes = deduplicarClientes(est.clientes);
+        }
 
         const mapaAg = new Map();
         registrosDoEstado.forEach(item => mapaAg.set(chaveAgendamento(item), item));
@@ -1878,6 +1939,7 @@
               valorSinalPago: item.valorSinalPago || anterior?.valorSinalPago || 0,
               sinalPago: item.sinalPago || anterior?.sinalPago || false,
               cabeloInfo: item.cabeloInfo || anterior?.cabeloInfo || "",
+              observacaoItem: item.observacaoItem || anterior?.observacaoItem || "",
               dificuldadeCabelo: item.dificuldadeCabelo || anterior?.dificuldadeCabelo || "Medio",
               concluido: anterior?.concluido ?? item.concluido
             });
@@ -1908,6 +1970,7 @@
     }
 
     function persistirTudo() {
+      est.clientes = deduplicarClientes(est.clientes);
       try {
         localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
       } catch {}
@@ -2164,6 +2227,10 @@
     function abrirFormNovoAg() {
       const dataIso = isoData(est.anoAtual, est.mesSelecionado, est.diaSelecionado);
       const dInfo = est.diasInfo[dataIso] || { fechado: false, obs: "" };
+      if (ehDiaPassadoNoMes(est.anoAtual, est.mesSelecionado, est.diaSelecionado)) {
+        alert("Este dia já passou e está fechado automaticamente para novos agendamentos.");
+        return;
+      }
       if (ehFolgaDomingo(est.anoAtual, est.mesSelecionado, est.diaSelecionado)) {
         alert("Domingo é folga.");
         return;
@@ -2183,6 +2250,7 @@
       document.getElementById("agTamanho").value = "Medio";
       document.getElementById("agDif").value = "Medio";
       document.getElementById("agQtdPct").value = "1";
+      document.getElementById("agObsItem").value = "";
       aoMudarSelecaoAgendamento();
       document.getElementById("formAg").classList.remove("oculto");
     }
@@ -2215,6 +2283,7 @@
         selSrv.value = "-1";
       }
 
+      est.clientes = deduplicarClientes(est.clientes);
       const selCli = document.getElementById("agCliente");
       selCli.innerHTML = est.clientes.map((c, i) => `<option value="${i}">${c.nome}</option>`).join("");
 
@@ -2249,6 +2318,7 @@
       const qtdPct = !info.usaJumbo ? 0 : parseInt(document.getElementById("agQtdPct").value || "0", 10);
       const lidoCampo = lerValorInteligenteReais(document.getElementById("agSinalPago"));
       const sinalPagoVal = lidoCampo === null ? info.sinal50 : lidoCampo;
+      const obsItemVal = (document.getElementById("agObsItem").value || "").trim();
 
       const descTam = info.srv && info.srv.tipoMedida === "variacao_unica"
         ? (info.srv.variacao || "Único")
@@ -2265,6 +2335,7 @@
         servico: `${info.srv ? info.srv.nome : "Trança"} (${descTam})`,
         cliente: cli ? cli.nome : "Cliente",
         cabeloInfo: (cabIdx >= 0 && est.estoque[cabIdx] && qtdPct > 0) ? `${est.estoque[cabIdx].nome} (${qtdPct} pct)` : "",
+        observacaoItem: obsItemVal,
         dificuldadeCabelo: info.dif,
         valorTotal: info.valorTotal,
         valorSinalPago: sinalPagoVal,
@@ -2294,6 +2365,7 @@
       document.getElementById("agHoraIni").value = r.horaInicio;
       document.getElementById("agHoraFim").value = r.horaTermino || "";
       document.getElementById("agDif").value = r.dificuldadeCabelo || "Medio";
+      document.getElementById("agObsItem").value = r.observacaoItem || "";
       const sinalAtual = r.valorSinalPago || (r.sinalPago ? Math.round((r.valorTotal || 0) * 0.5) : 0);
       document.getElementById("agSinalPago").value = String(sinalAtual).replace(".", ",");
       const posCli = est.clientes.findIndex(c => c.nome === r.cliente);
@@ -2359,6 +2431,10 @@
 
     function alternarFecharDia() {
       if (ehFolgaDomingo(est.anoAtual, est.mesSelecionado, est.diaSelecionado)) return;
+      if (ehDiaPassadoNoMes(est.anoAtual, est.mesSelecionado, est.diaSelecionado)) {
+        alert("Dias anteriores ao dia atual do mês já ficam fechados automaticamente.");
+        return;
+      }
       const dIso = isoData(est.anoAtual, est.mesSelecionado, est.diaSelecionado);
       const atual = est.diasInfo[dIso] || { fechado: false, obs: "" };
       est.diasInfo[dIso] = { ...atual, fechado: !atual.fechado };
@@ -2371,7 +2447,7 @@
       const atual = est.diasInfo[dIso] || { fechado: false, obs: "" };
       est.diasInfo[dIso] = { ...atual, obs: document.getElementById("agObs").value };
       persistirTudo();
-      alert("Observação salva!");
+      alert("Observação geral do dia salva!");
     }
 
     function limparFormCliente() {
@@ -2391,8 +2467,17 @@
         preferencia: document.getElementById("cliPref").value.trim()
       };
       const idx = parseInt(document.getElementById("cliIdxEdicao").value, 10);
-      if (idx >= 0 && est.clientes[idx]) est.clientes[idx] = item;
-      else est.clientes.push(item);
+      if (idx >= 0 && est.clientes[idx]) {
+        est.clientes[idx] = item;
+      } else {
+        const existenteIdx = est.clientes.findIndex(c => normTxt(c.nome) === normTxt(nome));
+        if (existenteIdx >= 0) {
+          est.clientes[existenteIdx] = { ...est.clientes[existenteIdx], ...item };
+        } else {
+          est.clientes.push(item);
+        }
+      }
+      est.clientes = deduplicarClientes(est.clientes);
       limparFormCliente();
       renderTudo();
       persistirTudo();
@@ -2424,6 +2509,7 @@
       if (!confirm("Excluir cliente?")) return;
       const removido = est.clientes[idx];
       est.clientes.splice(idx, 1);
+      est.clientes = deduplicarClientes(est.clientes);
       renderTudo();
       persistirTudo();
       removerClienteNoSupabase(removido);
@@ -2643,6 +2729,7 @@
     function renderTudo() {
       const hojeReal = obterDataSistemaReal();
       est.anoAtual = hojeReal.ano;
+      est.clientes = deduplicarClientes(est.clientes);
 
       document.getElementById("anoCalendarioBadge").textContent = String(est.anoAtual);
       document.getElementById("nomeMesExtenso").textContent = MESES_EXTENSO[est.mesSelecionado] || "Dezembro";
@@ -2662,9 +2749,11 @@
       for (let d = 1; d <= totalDias; d++) {
         const dIso = isoData(est.anoAtual, est.mesSelecionado, d);
         const info = est.diasInfo[dIso] || { fechado: false, obs: "" };
-        const bloq = ehFolgaDomingo(est.anoAtual, est.mesSelecionado, d) || Boolean(info.fechado);
+        const diaPassado = ehDiaPassadoNoMes(est.anoAtual, est.mesSelecionado, d);
+        const bloq = ehFolgaDomingo(est.anoAtual, est.mesSelecionado, d) || Boolean(info.fechado) || diaPassado;
         const ags = est.registros.filter(r => r.data === dIso && !r.concluido);
-        const tag = bloq ? `<span class="dia-tag">Folga</span>` : (ags.length ? `<span class="dia-tag">${ags[0].horaInicio}</span>` : "");
+        const rotuloBloq = diaPassado ? "Encerrado" : "Folga";
+        const tag = bloq ? `<span class="dia-tag">${rotuloBloq}</span>` : (ags.length ? `<span class="dia-tag">${ags[0].horaInicio}</span>` : "");
         htmlDias += `<button type="button" class="btn-dia ${d === est.diaSelecionado ? "sel" : ""} ${bloq ? "folga" : ""}" onclick="selecionarMesDia(${est.mesSelecionado}, ${d})">
           <span class="dia-num">${d}</span>${tag}
         </button>`;
@@ -2675,15 +2764,16 @@
       const semSel = new Date(est.anoAtual, est.mesSelecionado, est.diaSelecionado).getDay();
       const infoSel = est.diasInfo[dSelIso] || { fechado: false, obs: "" };
       const domSel = ehFolgaDomingo(est.anoAtual, est.mesSelecionado, est.diaSelecionado);
+      const diaPassadoSel = ehDiaPassadoNoMes(est.anoAtual, est.mesSelecionado, est.diaSelecionado);
 
       document.getElementById("tituloDia").textContent = `${SEMANA[semSel]}, ${String(est.diaSelecionado).padStart(2, "0")}/${String(est.mesSelecionado + 1).padStart(2, "0")}/${est.anoAtual}`;
       document.getElementById("agObs").value = infoSel.obs || "";
 
       const btnFechar = document.getElementById("btnFecharDia");
       const btnNovo = document.getElementById("btnNovoAg");
-      btnFechar.disabled = domSel;
-      btnFechar.textContent = domSel ? "Domingo" : (infoSel.fechado ? "Reabrir Dia" : "Fechar Dia");
-      btnNovo.disabled = domSel;
+      btnFechar.disabled = domSel || diaPassadoSel;
+      btnFechar.textContent = domSel ? "Domingo" : (diaPassadoSel ? "Dia Passado" : (infoSel.fechado ? "Reabrir Dia" : "Fechar Dia"));
+      btnNovo.disabled = domSel || diaPassadoSel;
 
       const agsDia = est.registros
         .map((r, idx) => ({ ...r, _idx: idx }))
@@ -2691,6 +2781,10 @@
 
       document.getElementById("listaAgDia").innerHTML = agsDia.length ? agsDia.map(r => {
         const sinal = r.valorSinalPago ?? (r.sinalPago ? Math.round((r.valorTotal || 0) * 0.5) : 0);
+        const linhaCabelo = r.cabeloInfo ? `Cabelo: ${r.cabeloInfo}` : "Sem cabelo";
+        const obsEspecificaHtml = r.observacaoItem
+          ? `<div class="obs-cabelo-box"><strong>Obs. deste cabelo:</strong> ${r.observacaoItem}</div>`
+          : "";
         return `
           <div class="card-item">
             <div class="card-topo">
@@ -2698,7 +2792,8 @@
               <div class="card-tit" style="color:var(--ouro-brilho);">R$ ${formatarMoedaBr(r.valorTotal)}</div>
             </div>
             <div class="card-sub">${r.servico} • Sinal Pago: R$ ${formatarMoedaBr(sinal)} • Dif: ${r.dificuldadeCabelo || "Medio"}</div>
-            <div class="card-sub">${r.cabeloInfo ? `Cabelo: ${r.cabeloInfo}` : "Sem cabelo"}</div>
+            <div class="card-sub">${linhaCabelo}</div>
+            ${obsEspecificaHtml}
             <div class="card-acoes">
               <button type="button" class="btn btn-ok btn-sm" onclick="concluirAg(${r._idx})">Concluir</button>
               <button type="button" class="btn btn-sec btn-sm" onclick="editarAg(${r._idx})">Editar</button>
@@ -2721,6 +2816,9 @@
         const feitosArr = Array.isArray(est.feitosHistorico) ? est.feitosHistorico : [];
         listaFeitosEl.innerHTML = feitosArr.length ? feitosArr.map((r, i) => {
           const sinal = r.valorSinalPago ?? (r.sinalPago ? Math.round((r.valorTotal || 0) * 0.5) : 0);
+          const obsFeitoHtml = r.observacaoItem
+            ? `<div class="obs-cabelo-box"><strong>Obs. deste cabelo:</strong> ${r.observacaoItem}</div>`
+            : "";
           return `
             <div class="card-item feito">
               <div class="card-topo">
@@ -2729,6 +2827,7 @@
               </div>
               <div class="card-sub">${r.servico} • Sinal: R$ ${formatarMoedaBr(sinal)} • Pago integralmente</div>
               <div class="card-sub">${r.cabeloInfo ? `Cabelo: ${r.cabeloInfo}` : "Sem cabelo"}${r.concluidoEm ? ` • Feito em ${r.concluidoEm}` : ""}</div>
+              ${obsFeitoHtml}
               <div class="card-acoes">
                 <button type="button" class="btn btn-del btn-sm" onclick="excluirHistoricoFeito(${i})">Excluir do Histórico</button>
               </div>
