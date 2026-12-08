@@ -653,7 +653,14 @@
           </div>
 
           <div id="formAg" class="box oculto" style="background: var(--card-2);">
-            <div class="box-titulo" id="tituloFormAg">Novo Agendamento</div>
+            <div class="box-topo">
+              <div class="box-titulo" id="tituloFormAg">Novo Agendamento</div>
+              <div style="display:flex; gap:5px;">
+                <button type="button" class="btn btn-sm" id="agFiltroFem" onclick="setFiltroAgGenero('Feminino')">Feminino</button>
+                <button type="button" class="btn btn-sec btn-sm" id="agFiltroMasc" onclick="setFiltroAgGenero('Masculino')">Masculino</button>
+                <button type="button" class="btn btn-sec btn-sm" id="agFiltroTodos" onclick="setFiltroAgGenero('Todos')">Todos</button>
+              </div>
+            </div>
 
             <div class="row-2">
               <div class="campo">
@@ -1013,7 +1020,7 @@
   <script>
     const SUPABASE_URL = "https://fhgaezrrhddiydtqqoar.supabase.co";
     const SUPABASE_KEY = "sb_publishable_pvG6ItIdzc6uY3ZZ3z1hNA_eGECB_Ku";
-    const CHAVE_LOCAL = "agenda_tabata_mobile_state_v10";
+    const CHAVE_LOCAL = "agenda_tabata_mobile_state_v11";
 
     const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
     const MESES_EXTENSO = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -1344,9 +1351,13 @@
 
     let autenticadoNestaSessao = false;
     let filtroSrvAtual = "Todos";
+    let filtroAgGeneroAtual = "Feminino";
     let idxEdicaoAg = -1;
     let terminoEditadoManual = false;
     let sinalEditadoManual = false;
+    let timerSyncBackground = null;
+    let syncEmAndamento = false;
+    let syncPendente = false;
 
     function headersSupa(extra = {}) {
       const headers = {
@@ -1361,7 +1372,7 @@
     }
 
     async function upsertPorFiltro(tabela, filtroQuery, linha) {
-      const checkRes = await fetch(`${SUPABASE_URL}/rest/v1/${tabela}?${filtroQuery}&select=*&limit=1`, {
+      const checkRes = await fetch(`${SUPABASE_URL}/rest/v1/${tabela}?${filtroQuery}&select=id&limit=1`, {
         headers: headersSupa()
       });
       if (checkRes.ok) {
@@ -1614,6 +1625,11 @@
     }
 
     async function enviarSupabase() {
+      if (syncEmAndamento) {
+        syncPendente = true;
+        return;
+      }
+      syncEmAndamento = true;
       try {
         const { feitosHistorico, credenciais, ...dadosSemFeitos } = est;
         await upsertPorFiltro(
@@ -1624,16 +1640,28 @@
             dados: dadosSemFeitos
           }
         );
-        await Promise.all([
+        await Promise.allSettled([
           enviarClientesParaSupabase(),
           enviarAgendamentosParaSupabase(),
           enviarServicosParaSupabase(),
           enviarEstoqueParaSupabase(),
           enviarDiasParaSupabase()
         ]);
-        document.getElementById("statusSync").textContent = "Sincronizado com Supabase";
+        const elSync = document.getElementById("statusSync");
+        if (elSync && !tocandoMusica) {
+          elSync.textContent = "Sincronizado com Supabase";
+        }
       } catch {
-        document.getElementById("statusSync").textContent = "Salvo localmente (offline)";
+        const elSync = document.getElementById("statusSync");
+        if (elSync && !tocandoMusica) {
+          elSync.textContent = "Salvo localmente (offline)";
+        }
+      } finally {
+        syncEmAndamento = false;
+        if (syncPendente) {
+          syncPendente = false;
+          enviarSupabase();
+        }
       }
     }
 
@@ -1845,9 +1873,15 @@
         if (autenticadoNestaSessao && document.getElementById("formAg").classList.contains("oculto")) {
           renderTudo();
         }
-        document.getElementById("statusSync").textContent = `Sincronizado (${est.servicos.length} variações)`;
+        const elSync = document.getElementById("statusSync");
+        if (elSync && !tocandoMusica) {
+          elSync.textContent = `Sincronizado (${est.servicos.length} variações)`;
+        }
       } catch {
-        document.getElementById("statusSync").textContent = "Modo local";
+        const elSync = document.getElementById("statusSync");
+        if (elSync && !tocandoMusica) {
+          elSync.textContent = "Modo local";
+        }
       }
     }
 
@@ -1857,8 +1891,13 @@
     }
 
     function persistirTudo() {
-      localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
-      enviarSupabase();
+      try {
+        localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
+      } catch {}
+      if (timerSyncBackground) clearTimeout(timerSyncBackground);
+      timerSyncBackground = setTimeout(() => {
+        enviarSupabase();
+      }, 120);
     }
 
     function isoData(ano, mes0, dia) {
@@ -1952,6 +1991,18 @@
       renderTudo();
     }
 
+    function setFiltroAgGenero(genero) {
+      filtroAgGeneroAtual = genero;
+      const bFem = document.getElementById("agFiltroFem");
+      const bMasc = document.getElementById("agFiltroMasc");
+      const bTodos = document.getElementById("agFiltroTodos");
+      if (bFem) bFem.className = genero === "Feminino" ? "btn btn-sm" : "btn btn-sec btn-sm";
+      if (bMasc) bMasc.className = genero === "Masculino" ? "btn btn-sm" : "btn btn-sec btn-sm";
+      if (bTodos) bTodos.className = genero === "Todos" ? "btn btn-sm" : "btn btn-sec btn-sm";
+      popularSelectsAg();
+      aoMudarSelecaoAgendamento();
+    }
+
     function sincronizarControlesPorServico(srv) {
       const selTam = document.getElementById("agTamanho");
       const selCab = document.getElementById("agCabelo");
@@ -2007,7 +2058,8 @@
     }
 
     function calcularResumoAgendamentoAtual() {
-      const srv = est.servicos[parseInt(document.getElementById("agTranca").value || "0", 10)] || est.servicos[0] || null;
+      const idxReal = parseInt(document.getElementById("agTranca").value || "-1", 10);
+      const srv = (idxReal >= 0 && est.servicos[idxReal]) ? est.servicos[idxReal] : null;
       sincronizarControlesPorServico(srv);
 
       const tam = srv && srv.tipoMedida === "variacao_unica" ? "Medio" : document.getElementById("agTamanho").value;
@@ -2099,7 +2151,7 @@
       terminoEditadoManual = false;
       sinalEditadoManual = false;
       document.getElementById("tituloFormAg").textContent = "Novo Agendamento";
-      popularSelectsAg();
+      setFiltroAgGenero(filtroAgGeneroAtual || "Feminino");
       document.getElementById("agHoraIni").value = "09:00";
       document.getElementById("agTamanho").value = "Medio";
       document.getElementById("agDif").value = "Medio";
@@ -2115,12 +2167,26 @@
       document.getElementById("formAg").classList.add("oculto");
     }
 
-    function popularSelectsAg() {
+    function popularSelectsAg(indiceAlvo = -1) {
       const selSrv = document.getElementById("agTranca");
-      selSrv.innerHTML = est.servicos.map((s, i) => {
-        const rotuloTamPreco = `${formatarHoras(s.medioHoras)} • R$ ${formatarMoedaBr(s.precoMedio)}`;
-        return `<option value="${i}">${s.nome} — ${s.variacao || "Padrão"} (${s.categoria} • ${rotuloTamPreco})</option>`;
-      }).join("");
+      const filtrados = est.servicos
+        .map((s, i) => ({ s, i }))
+        .filter(({ s }) => filtroAgGeneroAtual === "Todos" || (s.categoria || "Feminino") === filtroAgGeneroAtual);
+
+      selSrv.innerHTML = filtrados.length
+        ? filtrados.map(({ s, i }) => {
+            const rotuloTamPreco = `${formatarHoras(s.medioHoras)} • R$ ${formatarMoedaBr(s.precoMedio)}`;
+            return `<option value="${i}">${s.nome} — ${s.variacao || "Padrão"} (${s.categoria} • ${rotuloTamPreco})</option>`;
+          }).join("")
+        : `<option value="-1">Nenhum serviço em ${filtroAgGeneroAtual}</option>`;
+
+      if (indiceAlvo >= 0 && filtrados.some(({ i }) => i === indiceAlvo)) {
+        selSrv.value = String(indiceAlvo);
+      } else if (filtrados.length > 0) {
+        selSrv.value = String(filtrados[0].i);
+      } else {
+        selSrv.value = "-1";
+      }
 
       const selCli = document.getElementById("agCliente");
       selCli.innerHTML = est.clientes.map((c, i) => `<option value="${i}">${c.nome}</option>`).join("");
@@ -2186,8 +2252,8 @@
       }
 
       fecharFormAg();
-      persistirTudo();
       renderTudo();
+      persistirTudo();
     }
 
     function editarAg(idx) {
@@ -2196,8 +2262,8 @@
       idxEdicaoAg = idx;
       terminoEditadoManual = true;
       sinalEditadoManual = true;
-      popularSelectsAg();
       document.getElementById("tituloFormAg").textContent = "Editar Agendamento";
+      setFiltroAgGenero(filtroAgGeneroAtual || "Feminino");
       document.getElementById("agHoraIni").value = r.horaInicio;
       document.getElementById("agHoraFim").value = r.horaTermino || "";
       document.getElementById("agDif").value = r.dificuldadeCabelo || "Medio";
@@ -2219,23 +2285,23 @@
         concluidoEm: new Date().toLocaleString("pt-BR")
       });
       est.registros.splice(idx, 1);
-      localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
       renderTudo();
+      try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
     }
 
     function excluirHistoricoFeito(idx) {
       if (!Array.isArray(est.feitosHistorico) || !est.feitosHistorico[idx]) return;
       est.feitosHistorico.splice(idx, 1);
-      localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
       renderTudo();
+      try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
     }
 
     function limparHistoricoFeitos() {
       if (!Array.isArray(est.feitosHistorico) || !est.feitosHistorico.length) return;
       if (!confirm("Excluir todo o histórico de cabelos feitos?")) return;
       est.feitosHistorico = [];
-      localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
       renderTudo();
+      try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
     }
 
     async function removerAgendamentoNoSupabase(item) {
@@ -2255,13 +2321,13 @@
       } catch {}
     }
 
-    async function excluirAg(idx) {
+    function excluirAg(idx) {
       if (!confirm("Remover agendamento?")) return;
       const removido = est.registros[idx];
       est.registros.splice(idx, 1);
-      await removerAgendamentoNoSupabase(removido);
-      persistirTudo();
       renderTudo();
+      persistirTudo();
+      removerAgendamentoNoSupabase(removido);
     }
 
     function alternarFecharDia() {
@@ -2269,8 +2335,8 @@
       const dIso = isoData(est.anoAtual, est.mesSelecionado, est.diaSelecionado);
       const atual = est.diasInfo[dIso] || { fechado: false, obs: "" };
       est.diasInfo[dIso] = { ...atual, fechado: !atual.fechado };
-      persistirTudo();
       renderTudo();
+      persistirTudo();
     }
 
     function salvarObsDia() {
@@ -2301,8 +2367,8 @@
       if (idx >= 0 && est.clientes[idx]) est.clientes[idx] = item;
       else est.clientes.push(item);
       limparFormCliente();
-      persistirTudo();
       renderTudo();
+      persistirTudo();
     }
 
     function editarCliente(idx) {
@@ -2327,13 +2393,13 @@
       } catch {}
     }
 
-    async function excluirCliente(idx) {
+    function excluirCliente(idx) {
       if (!confirm("Excluir cliente?")) return;
       const removido = est.clientes[idx];
       est.clientes.splice(idx, 1);
-      await removerClienteNoSupabase(removido);
-      persistirTudo();
       renderTudo();
+      persistirTudo();
+      removerClienteNoSupabase(removido);
     }
 
     function setFiltroSrv(cat) {
@@ -2399,8 +2465,8 @@
       if (idx >= 0 && est.servicos[idx]) est.servicos[idx] = item;
       else est.servicos.push(item);
       limparFormServico();
-      persistirTudo();
       renderTudo();
+      persistirTudo();
     }
 
     function editarServico(idx) {
@@ -2432,13 +2498,13 @@
       } catch {}
     }
 
-    async function excluirServico(idx) {
+    function excluirServico(idx) {
       if (!confirm("Remover serviço?")) return;
       const removido = est.servicos[idx];
       est.servicos.splice(idx, 1);
-      await removerServicoNoSupabase(removido);
-      persistirTudo();
       renderTudo();
+      persistirTudo();
+      removerServicoNoSupabase(removido);
     }
 
     function limparFormEstoque() {
@@ -2464,8 +2530,8 @@
       if (idx >= 0 && est.estoque[idx]) est.estoque[idx] = item;
       else est.estoque.push(item);
       limparFormEstoque();
-      persistirTudo();
       renderTudo();
+      persistirTudo();
     }
 
     function editarEstoque(idx) {
@@ -2491,13 +2557,13 @@
       } catch {}
     }
 
-    async function excluirEstoque(idx) {
+    function excluirEstoque(idx) {
       if (!confirm("Excluir item do estoque?")) return;
       const removido = est.estoque[idx];
       est.estoque.splice(idx, 1);
-      await removerEstoqueNoSupabase(removido);
-      persistirTudo();
       renderTudo();
+      persistirTudo();
+      removerEstoqueNoSupabase(removido);
     }
 
     function calcularSaldoCaixa() {
@@ -2512,8 +2578,8 @@
       est.ajusteCaixa = (Number(est.ajusteCaixa) || 0) + (sinal * val);
       document.getElementById("caixaMovValor").value = "";
       document.getElementById("caixaMovDesc").value = "";
-      persistirTudo();
       renderTudo();
+      persistirTudo();
     }
 
     function definirSaldoCaixa() {
@@ -2521,8 +2587,8 @@
       const ativos = est.registros.reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
       const feitos = (est.feitosHistorico || []).reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
       est.ajusteCaixa = alvo - (ativos + feitos);
-      persistirTudo();
       renderTudo();
+      persistirTudo();
     }
 
     function encerrarZerarCaixa() {
@@ -2530,13 +2596,21 @@
       const ativos = est.registros.reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
       const feitos = (est.feitosHistorico || []).reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
       est.ajusteCaixa = -(ativos + feitos);
-      persistirTudo();
       renderTudo();
+      persistirTudo();
     }
 
     function copiarBackup() {
       navigator.clipboard?.writeText(JSON.stringify(est, null, 2));
       alert("JSON copiado!");
+    }
+
+    function selecionarMesDia(mesIdx, diaNum) {
+      est.mesSelecionado = mesIdx;
+      est.diaSelecionado = diaNum;
+      fecharFormAg();
+      renderTudo();
+      persistirTudo();
     }
 
     function renderTudo() {
@@ -2548,7 +2622,7 @@
       document.getElementById("credNovoUser").value = est.credenciais.usuario || "Tábata";
 
       document.getElementById("gridMeses").innerHTML = MESES_CURTOS.map((m, i) =>
-        `<button type="button" class="btn-mes ${i === est.mesSelecionado ? "ativo" : ""}" onclick="est.mesSelecionado=${i};est.diaSelecionado=1;persistirTudo();renderTudo();">${m}</button>`
+        `<button type="button" class="btn-mes ${i === est.mesSelecionado ? "ativo" : ""}" onclick="selecionarMesDia(${i}, 1)">${m}</button>`
       ).join("");
 
       const primeiroSem = new Date(est.anoAtual, est.mesSelecionado, 1).getDay();
@@ -2564,7 +2638,7 @@
         const bloq = ehFolgaDomingo(est.anoAtual, est.mesSelecionado, d) || Boolean(info.fechado);
         const ags = est.registros.filter(r => r.data === dIso && !r.concluido);
         const tag = bloq ? `<span class="dia-tag">Folga</span>` : (ags.length ? `<span class="dia-tag">${ags[0].horaInicio}</span>` : "");
-        htmlDias += `<button type="button" class="btn-dia ${d === est.diaSelecionado ? "sel" : ""} ${bloq ? "folga" : ""}" onclick="est.diaSelecionado=${d};fecharFormAg();persistirTudo();renderTudo();">
+        htmlDias += `<button type="button" class="btn-dia ${d === est.diaSelecionado ? "sel" : ""} ${bloq ? "folga" : ""}" onclick="selecionarMesDia(${est.mesSelecionado}, ${d})">
           <span class="dia-num">${d}</span>${tag}
         </button>`;
       }
@@ -2716,10 +2790,10 @@
     atualizarRelogio();
     setInterval(atualizarRelogio, 1000);
     setInterval(() => {
-      if (autenticadoNestaSessao && document.getElementById("formAg").classList.contains("oculto")) {
+      if (autenticadoNestaSessao && document.getElementById("formAg").classList.contains("oculto") && !syncEmAndamento) {
         baixarSupabase();
       }
-    }, 15000);
+    }, 20000);
     buscarCredencialNoBanco().finally(() => aplicarTelaLogin());
     baixarSupabase();
 
