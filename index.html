@@ -418,6 +418,11 @@
       outline: none;
     }
 
+    input:disabled, select:disabled, textarea:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
     input:focus, select:focus, textarea:focus {
       border-color: var(--ouro-brilho);
     }
@@ -1020,7 +1025,7 @@
   <script>
     const SUPABASE_URL = "https://fhgaezrrhddiydtqqoar.supabase.co";
     const SUPABASE_KEY = "sb_publishable_pvG6ItIdzc6uY3ZZ3z1hNA_eGECB_Ku";
-    const CHAVE_LOCAL = "agenda_tabata_mobile_state_v11";
+    const CHAVE_LOCAL = "agenda_tabata_mobile_state_v12";
 
     const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
     const MESES_EXTENSO = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -1040,7 +1045,7 @@
 
     const FAIXAS_MUSICA = Array.from({ length: 20 }, (_, i) => `${i + 1}.mp3`);
     const audioPlayer = new Audio();
-    audioPlayer.preload = "auto";
+    audioPlayer.preload = "none";
     let filaMusica = [];
     let posFila = 0;
     let idxMusica = 0;
@@ -1077,16 +1082,17 @@
       try {
         await audioPlayer.play();
         tocandoMusica = true;
-        document.getElementById("statusSync").textContent = `Tocando: ${FAIXAS_MUSICA[idx]}`;
+        const elSync = document.getElementById("statusSync");
+        if (elSync) elSync.textContent = `Tocando: ${FAIXAS_MUSICA[idx]}`;
       } catch {
         tocandoMusica = false;
       }
       atualizarEstadoVinil();
     }
 
-    async function iniciarMusicaAutomaticaPosLogin() {
+    function iniciarMusicaAutomaticaPosLogin() {
       if (!filaMusica.length) embaralharFila(-1);
-      await tocarIndice(filaMusica[posFila] ?? idxMusica);
+      tocarIndice(filaMusica[posFila] ?? idxMusica).catch(() => {});
     }
 
     async function alternarMusica() {
@@ -1189,6 +1195,15 @@
       return limpo;
     }
 
+    function servicoExigeJumbo(srv) {
+      if (!srv) return false;
+      if (srv.permiteJumbo === false) return false;
+      const v = normTxt(srv.variacao || "");
+      if (v.includes("sem jumbo") || v.includes("sem adicional")) return false;
+      if (v.includes("com jumbo") || v.includes("somente jumbo") || v.includes("jumbo")) return true;
+      return false;
+    }
+
     function normalizarServicoRemoto(s) {
       if (!s || typeof s !== "object") return null;
       if (s.ativo === false) return null;
@@ -1232,7 +1247,10 @@
       const precoMedio = lerNumero(s.precoMedio ?? s.preco_medio ?? s.valor_medio ?? s.preco_m, precoCurto || precoBaseGenerico);
       const precoLongo = lerNumero(s.precoLongo ?? s.preco_longo ?? s.valor_longo ?? s.preco_l, precoMedio || precoCurto || precoBaseGenerico);
 
-      const permiteJumbo = s.permite_jumbo !== undefined ? Boolean(s.permite_jumbo) : (s.permiteJumbo !== undefined ? Boolean(s.permiteJumbo) : true);
+      const varNorm = normTxt(variacao);
+      const permiteJumbo = varNorm.includes("sem jumbo") || varNorm.includes("sem adicional")
+        ? false
+        : (s.permite_jumbo !== undefined ? Boolean(s.permite_jumbo) : (s.permiteJumbo !== undefined ? Boolean(s.permiteJumbo) : true));
       const limiteDivisoes = String(s.limite_divisoes ?? s.limiteDivisoes ?? "").trim();
       const observacao = String(s.observacao ?? s.obs ?? "").trim();
 
@@ -1279,8 +1297,12 @@
       const sinalPago = r.sinalPago !== undefined ? Boolean(r.sinalPago) : (r.sinal_pago !== undefined ? Boolean(r.sinal_pago) : valorSinalPago > 0);
       const concluido = r.concluido !== undefined ? Boolean(r.concluido) : false;
 
+      const idLimpo = (r.id !== undefined && r.id !== null && String(r.id).trim() !== "" && !isNaN(Number(r.id)))
+        ? Number(r.id)
+        : null;
+
       return {
-        id: r.id ?? null,
+        id: idLimpo,
         data,
         horaInicio,
         horaTermino,
@@ -1371,40 +1393,31 @@
       return headers;
     }
 
-    async function upsertPorFiltro(tabela, filtroQuery, linha) {
-      const checkRes = await fetch(`${SUPABASE_URL}/rest/v1/${tabela}?${filtroQuery}&select=id&limit=1`, {
-        headers: headersSupa()
-      });
-      if (checkRes.ok) {
-        const existentes = await checkRes.json();
-        if (Array.isArray(existentes) && existentes.length > 0) {
-          const patchRes = await fetch(`${SUPABASE_URL}/rest/v1/${tabela}?${filtroQuery}`, {
-            method: "PATCH",
-            headers: headersSupa({ "Prefer": "return=minimal" }),
-            body: JSON.stringify(linha)
-          });
-          if (!patchRes.ok) {
-            throw new Error(`PATCH ${tabela} HTTP ${patchRes.status}`);
-          }
-          return;
-        }
-      }
-      const postRes = await fetch(`${SUPABASE_URL}/rest/v1/${tabela}`, {
+    async function upsertRapido(tabela, linha, onConflictCol = "") {
+      const urlBase = `${SUPABASE_URL}/rest/v1/${tabela}`;
+      const queryConflict = onConflictCol ? `?on_conflict=${encodeURIComponent(onConflictCol)}` : "";
+      const res = await fetch(`${urlBase}${queryConflict}`, {
         method: "POST",
-        headers: headersSupa({ "Prefer": "return=minimal" }),
+        headers: headersSupa({
+          "Prefer": "resolution=merge-duplicates,return=minimal"
+        }),
         body: JSON.stringify(linha)
       });
-      if (!postRes.ok) {
-        throw new Error(`POST ${tabela} HTTP ${postRes.status}`);
-      }
+      if (res.ok || res.status === 409) return;
+      const errTxt = await res.text().catch(() => "");
+      if (errTxt.includes("23505") || errTxt.includes("duplicate key")) return;
+      throw new Error(`${tabela} HTTP ${res.status}: ${errTxt}`);
     }
 
     async function buscarCredencialNoBanco() {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 3500);
       try {
         const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_credenciais?id=eq.principal&select=id,usuario,senha`, {
-          cache: "no-store",
-          headers: headersSupa({ "Cache-Control": "no-cache" })
+          signal: controller.signal,
+          headers: headersSupa()
         });
+        clearTimeout(timeout);
         if (res.ok) {
           const rows = await res.json();
           if (Array.isArray(rows) && rows[0]) {
@@ -1414,7 +1427,7 @@
             };
             if (cred.usuario || cred.senha) {
               est.credenciais = cred;
-              localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
+              try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
               const uInput = document.getElementById("loginUser");
               if (uInput && !uInput.value && cred.usuario) {
                 uInput.value = cred.usuario;
@@ -1426,19 +1439,20 @@
         }
         return { ok: false, status: res.status, cred: est.credenciais || null };
       } catch {
+        clearTimeout(timeout);
         return { ok: false, status: 0, cred: est.credenciais || null };
       }
     }
 
     async function salvarCredencialNoBanco(novoU, novaS) {
-      await upsertPorFiltro(
+      await upsertRapido(
         "agenda_credenciais",
-        "id=eq.principal",
         {
           id: "principal",
           usuario: novoU,
           senha: novaS
-        }
+        },
+        "id"
       );
     }
 
@@ -1471,14 +1485,26 @@
       if (btnEntrar) btnEntrar.disabled = true;
 
       try {
-        let resBanco = await buscarCredencialNoBanco();
-        if (!resBanco.ok) {
-          resBanco = await buscarCredencialNoBanco();
+        let usuarioEsperado = String(est.credenciais.usuario || "").trim();
+        let senhaEsperada = String(est.credenciais.senha || "").trim();
+
+        const uLocalOk = Boolean(usuarioEsperado) && normTxt(u) === normTxt(usuarioEsperado);
+        const sLocalOk = Boolean(senhaEsperada) && s === senhaEsperada;
+
+        if (uLocalOk && sLocalOk) {
+          autenticadoNestaSessao = true;
+          erro.classList.add("oculto");
+          document.getElementById("loginPass").value = "";
+          aplicarTelaLogin();
+          iniciarMusicaAutomaticaPosLogin();
+          buscarCredencialNoBanco().then(() => baixarSupabase()).catch(() => {});
+          return;
         }
 
+        const resBanco = await buscarCredencialNoBanco();
         const credBanco = resBanco.cred;
-        const usuarioEsperado = String(credBanco?.usuario || est.credenciais.usuario || "").trim();
-        const senhaEsperada = String(credBanco?.senha || est.credenciais.senha || "").trim();
+        usuarioEsperado = String(credBanco?.usuario || usuarioEsperado || "").trim();
+        senhaEsperada = String(credBanco?.senha || senhaEsperada || "").trim();
 
         if (!resBanco.ok && !senhaEsperada) {
           const detalhe = resBanco.status ? ` (Erro ${resBanco.status})` : "";
@@ -1492,13 +1518,13 @@
 
         if (uOk && sOk) {
           est.credenciais = { usuario: usuarioEsperado, senha: senhaEsperada };
-          localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
+          try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
           autenticadoNestaSessao = true;
           erro.classList.add("oculto");
           document.getElementById("loginPass").value = "";
           aplicarTelaLogin();
+          iniciarMusicaAutomaticaPosLogin();
           baixarSupabase();
-          await iniciarMusicaAutomaticaPosLogin();
         } else {
           erro.textContent = "Usuário ou senha inválidos.";
           erro.classList.remove("oculto");
@@ -1526,7 +1552,7 @@
         await salvarCredencialNoBanco(novoU, novaS);
         est.credenciais = { usuario: novoU, senha: novaS };
         document.getElementById("credNovaSenha").value = "";
-        localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
+        try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
         alert("Login e senha salvos na tabela agenda_credenciais do Supabase!");
       } catch {
         alert("Não foi possível salvar no Supabase. Verifique a tabela agenda_credenciais e as permissões.");
@@ -1534,94 +1560,82 @@
     }
 
     async function enviarClientesParaSupabase() {
-      for (const c of (est.clientes || [])) {
-        const nome = String(c.nome || "").trim();
-        if (!nome) continue;
-        await upsertPorFiltro(
-          "agenda_clientes",
-          `nome=eq.${encodeURIComponent(nome)}`,
-          {
-            nome,
-            cpf: c.cpf || "",
-            telefone: c.telefone || "",
-            endereco: c.endereco || "",
-            preferencia: c.preferencia || ""
-          }
-        );
-      }
+      const itens = (est.clientes || []).filter(c => String(c.nome || "").trim());
+      if (!itens.length) return;
+      const linhas = itens.map(c => ({
+        nome: String(c.nome).trim(),
+        cpf: String(c.cpf || ""),
+        telefone: String(c.telefone || ""),
+        endereco: String(c.endereco || ""),
+        preferencia: String(c.preferencia || "")
+      }));
+      await upsertRapido("agenda_clientes", linhas, "nome");
     }
 
     async function enviarAgendamentosParaSupabase() {
-      for (const r of (est.registros || [])) {
-        if (!r.data || !r.cliente) continue;
-        const linha = {
-          data: r.data,
-          hora_inicio: r.horaInicio,
-          hora_termino: r.horaTermino || "",
+      const itens = (est.registros || []).filter(r => r.data && r.cliente);
+      if (!itens.length) return;
+      const linhas = itens.map(r => {
+        const obj = {
+          data: String(r.data),
+          hora_inicio: String(r.horaInicio || "09:00"),
+          hora_termino: String(r.horaTermino || ""),
           duracao_min: parseInt(r.duracaoMin || 120, 10),
           folga_min: parseInt(r.folgaMin || 60, 10),
           bloqueio_dia: Boolean(r.bloqueioDia),
-          servico: r.servico,
-          cliente: r.cliente
+          servico: String(r.servico || "Trança"),
+          cliente: String(r.cliente)
         };
-        const filtro = r.id
-          ? `id=eq.${encodeURIComponent(r.id)}`
-          : `data=eq.${encodeURIComponent(r.data)}&hora_inicio=eq.${encodeURIComponent(r.horaInicio || "")}&cliente=eq.${encodeURIComponent(r.cliente)}`;
-        await upsertPorFiltro("agenda_agendamentos", filtro, linha);
-      }
+        if (r.id !== undefined && r.id !== null && !isNaN(Number(r.id))) {
+          obj.id = Number(r.id);
+        }
+        return obj;
+      });
+      await upsertRapido("agenda_agendamentos", linhas);
     }
 
     async function enviarServicosParaSupabase() {
-      for (const s of (est.servicos || [])) {
-        const linha = {
-          nome: s.nome,
-          categoria: s.categoria,
-          variacao: s.variacao || "Sem Jumbo",
-          tipo_medida: s.tipoMedida || "tamanho",
-          curto_min: horasParaMinutos(s.curtoHoras),
-          medio_min: horasParaMinutos(s.medioHoras),
-          longo_min: horasParaMinutos(s.longoHoras),
-          preco_curto: lerNumero(s.precoCurto, 0),
-          preco_medio: lerNumero(s.precoMedio, 0),
-          preco_longo: lerNumero(s.precoLongo, 0),
-          permite_jumbo: s.permiteJumbo !== false,
-          limite_divisoes: s.limiteDivisoes || null,
-          observacao: s.observacao || null,
-          ativo: true
-        };
-        const filtro = `nome=eq.${encodeURIComponent(s.nome)}&categoria=eq.${encodeURIComponent(s.categoria || "Feminino")}&variacao=eq.${encodeURIComponent(s.variacao || "Sem Jumbo")}`;
-        await upsertPorFiltro("agenda_servicos", filtro, linha);
-      }
+      const itens = est.servicos || [];
+      if (!itens.length) return;
+      const linhas = itens.map(s => ({
+        nome: String(s.nome),
+        categoria: String(s.categoria || "Feminino"),
+        variacao: String(s.variacao || "Sem Jumbo"),
+        tipo_medida: String(s.tipoMedida || "tamanho"),
+        curto_min: horasParaMinutos(s.curtoHoras),
+        medio_min: horasParaMinutos(s.medioHoras),
+        longo_min: horasParaMinutos(s.longoHoras),
+        preco_curto: lerNumero(s.precoCurto, 0),
+        preco_medio: lerNumero(s.precoMedio, 0),
+        preco_longo: lerNumero(s.precoLongo, 0),
+        permite_jumbo: s.permiteJumbo !== false,
+        limite_divisoes: s.limiteDivisoes || null,
+        observacao: s.observacao || null,
+        ativo: true
+      }));
+      await upsertRapido("agenda_servicos", linhas);
     }
 
     async function enviarEstoqueParaSupabase() {
-      for (const it of (est.estoque || [])) {
-        if (!it.nome) continue;
-        await upsertPorFiltro(
-          "agenda_estoque",
-          `nome=eq.${encodeURIComponent(it.nome)}`,
-          {
-            nome: it.nome,
-            quantidade: Math.max(0, parseInt(it.quantidade || 0, 10)),
-            preco_unitario: lerNumero(it.precoUnitario, 0)
-          }
-        );
-      }
+      const itens = (est.estoque || []).filter(it => it.nome);
+      if (!itens.length) return;
+      const linhas = itens.map(it => ({
+        nome: String(it.nome),
+        quantidade: Math.max(0, parseInt(it.quantidade || 0, 10)),
+        preco_unitario: lerNumero(it.precoUnitario, 0)
+      }));
+      await upsertRapido("agenda_estoque", linhas, "nome");
     }
 
     async function enviarDiasParaSupabase() {
-      for (const [data, info] of Object.entries(est.diasInfo || {})) {
-        if (!data) continue;
-        await upsertPorFiltro(
-          "agenda_dias",
-          `data=eq.${encodeURIComponent(data)}`,
-          {
-            data,
-            fechado_manual: Boolean(info?.fechado),
-            observacao: info?.obs || ""
-          }
-        );
-      }
+      const entries = Object.entries(est.diasInfo || {}).filter(([data]) => Boolean(data));
+      if (!entries.length) return;
+      const linhas = entries.map(([data, info]) => ({
+        data,
+        fechado_manual: Boolean(info?.fechado),
+        observacao: String(info?.obs || "")
+      }));
+      await upsertRapido("agenda_dias", linhas, "data");
     }
 
     async function enviarSupabase() {
@@ -1632,18 +1646,17 @@
       syncEmAndamento = true;
       try {
         const { feitosHistorico, credenciais, ...dadosSemFeitos } = est;
-        await upsertPorFiltro(
+        await upsertRapido(
           "agenda_estado",
-          "id=eq.principal",
           {
             id: "principal",
             dados: dadosSemFeitos
-          }
+          },
+          "id"
         );
         await Promise.allSettled([
           enviarClientesParaSupabase(),
           enviarAgendamentosParaSupabase(),
-          enviarServicosParaSupabase(),
           enviarEstoqueParaSupabase(),
           enviarDiasParaSupabase()
         ]);
@@ -1792,7 +1805,7 @@
       const remotos = await buscarServicosDiretoDoBanco();
       if (remotos.length > 0) {
         est.servicos = remotos;
-        localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
+        try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
         if (autenticadoNestaSessao) renderTudo();
         document.getElementById("statusSync").textContent = `Serviços puxados (${remotos.length})`;
       } else {
@@ -1803,8 +1816,6 @@
     async function baixarSupabase() {
       try {
         const feitosLocais = Array.isArray(est.feitosHistorico) ? est.feitosHistorico : [];
-        const resCred = await buscarCredencialNoBanco();
-        const credAtual = resCred?.cred || null;
         let registrosDoEstado = [];
 
         const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_estado?id=eq.principal&select=dados`, {
@@ -1828,24 +1839,25 @@
               feitosHistorico: feitosLocais,
               credenciais: {
                 ...base.credenciais,
-                ...(credAtual || rem.credenciais || {})
+                ...(est.credenciais || {}),
+                ...(rem.credenciais || {})
               }
             };
           }
         }
 
-        const remotos = await buscarServicosDiretoDoBanco();
-        if (remotos.length > 0) {
-          est.servicos = remotos;
-        }
+        const [remotos, estRem, cliRem, agRem, diasRem] = await Promise.all([
+          buscarServicosDiretoDoBanco(),
+          buscarEstoqueDiretoDoBanco(),
+          buscarClientesDiretoDoBanco(),
+          buscarAgendamentosDiretoDoBanco(),
+          buscarDiasDiretoDoBanco()
+        ]);
 
-        const estRem = await buscarEstoqueDiretoDoBanco();
+        if (remotos.length > 0) est.servicos = remotos;
         if (estRem) est.estoque = estRem;
-
-        const cliRem = await buscarClientesDiretoDoBanco();
         if (cliRem) est.clientes = cliRem;
 
-        const agRem = await buscarAgendamentosDiretoDoBanco();
         const mapaAg = new Map();
         registrosDoEstado.forEach(item => mapaAg.set(chaveAgendamento(item), item));
         if (agRem && agRem.length > 0) {
@@ -1865,11 +1877,9 @@
           });
         }
         est.registros = Array.from(mapaAg.values());
-
-        const diasRem = await buscarDiasDiretoDoBanco();
         if (diasRem) est.diasInfo = { ...(est.diasInfo || {}), ...diasRem };
 
-        localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
+        try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
         if (autenticadoNestaSessao && document.getElementById("formAg").classList.contains("oculto")) {
           renderTudo();
         }
@@ -1897,7 +1907,7 @@
       if (timerSyncBackground) clearTimeout(timerSyncBackground);
       timerSyncBackground = setTimeout(() => {
         enviarSupabase();
-      }, 120);
+      }, 250);
     }
 
     function isoData(ano, mes0, dia) {
@@ -2032,7 +2042,8 @@
         selTam.value = ["Curto", "Medio", "Longo"].includes(valorAtual) ? valorAtual : "Medio";
       }
 
-      if (srv.permiteJumbo === false) {
+      const usaJumbo = servicoExigeJumbo(srv);
+      if (!usaJumbo) {
         selCab.value = "-1";
         selCab.disabled = true;
         selQtd.value = "0";
@@ -2040,9 +2051,17 @@
       } else {
         selCab.disabled = false;
         selQtd.disabled = false;
+        if (parseInt(selQtd.value || "0", 10) <= 0) {
+          selQtd.value = "1";
+        }
       }
 
       const partesAviso = [];
+      if (!usaJumbo) {
+        partesAviso.push("Modelo Sem Jumbo: seleção de Jumbo/Pacotes bloqueada automaticamente");
+      } else {
+        partesAviso.push(`Modelo ${srv.variacao || "Com Jumbo"}: selecione o cabelo e quantidade de pacotes`);
+      }
       if (srv.limiteDivisoes) partesAviso.push(`Limite: ${srv.limiteDivisoes}`);
       if (srv.observacao) partesAviso.push(srv.observacao);
 
@@ -2062,10 +2081,11 @@
       const srv = (idxReal >= 0 && est.servicos[idxReal]) ? est.servicos[idxReal] : null;
       sincronizarControlesPorServico(srv);
 
+      const usaJumbo = servicoExigeJumbo(srv);
       const tam = srv && srv.tipoMedida === "variacao_unica" ? "Medio" : document.getElementById("agTamanho").value;
       const dif = document.getElementById("agDif").value;
-      const cabIdx = srv && srv.permiteJumbo === false ? -1 : parseInt(document.getElementById("agCabelo").value || "-1", 10);
-      const qtdPct = srv && srv.permiteJumbo === false ? 0 : parseInt(document.getElementById("agQtdPct").value || "0", 10);
+      const cabIdx = !usaJumbo ? -1 : parseInt(document.getElementById("agCabelo").value || "-1", 10);
+      const qtdPct = !usaJumbo ? 0 : parseInt(document.getElementById("agQtdPct").value || "0", 10);
 
       let horasSel = tam === "Curto" ? 2 : (tam === "Longo" ? 6 : 4);
       let precoBase = 0;
@@ -2092,7 +2112,7 @@
       const valorTotal = precoBase + adicionalDif + precoJumbo;
       const sinal50 = Math.round(valorTotal * 0.5 * 100) / 100;
 
-      return { srv, tam, dif, horasSel, dur, precoBase, adicionalDif, precoJumbo, valorTotal, sinal50 };
+      return { srv, usaJumbo, tam, dif, horasSel, dur, precoBase, adicionalDif, precoJumbo, valorTotal, sinal50 };
     }
 
     function aoMudarSelecaoAgendamento() {
@@ -2218,8 +2238,8 @@
       }
 
       const cli = est.clientes[parseInt(document.getElementById("agCliente").value || "0", 10)];
-      const cabIdx = info.srv && info.srv.permiteJumbo === false ? -1 : parseInt(document.getElementById("agCabelo").value || "-1", 10);
-      const qtdPct = info.srv && info.srv.permiteJumbo === false ? 0 : parseInt(document.getElementById("agQtdPct").value || "0", 10);
+      const cabIdx = !info.usaJumbo ? -1 : parseInt(document.getElementById("agCabelo").value || "-1", 10);
+      const qtdPct = !info.usaJumbo ? 0 : parseInt(document.getElementById("agQtdPct").value || "0", 10);
       const lidoCampo = lerValorInteligenteReais(document.getElementById("agSinalPago"));
       const sinalPagoVal = lidoCampo === null ? info.sinal50 : lidoCampo;
 
@@ -2307,8 +2327,8 @@
     async function removerAgendamentoNoSupabase(item) {
       if (!item) return;
       try {
-        if (item.id) {
-          await fetch(`${SUPABASE_URL}/rest/v1/agenda_agendamentos?id=eq.${encodeURIComponent(item.id)}`, {
+        if (item.id !== undefined && item.id !== null && !isNaN(Number(item.id))) {
+          await fetch(`${SUPABASE_URL}/rest/v1/agenda_agendamentos?id=eq.${encodeURIComponent(Number(item.id))}`, {
             method: "DELETE",
             headers: headersSupa()
           });
@@ -2453,7 +2473,7 @@
         precoCurto: lerNumero(document.getElementById("srvPrecoC").value, 0),
         precoMedio: lerNumero(document.getElementById("srvPrecoM").value, 0),
         precoLongo: lerNumero(document.getElementById("srvPrecoL").value, 0),
-        permite_jumbo: !normTxt(variacao).includes("sem adicional"),
+        permite_jumbo: !(normTxt(variacao).includes("sem jumbo") || normTxt(variacao).includes("sem adicional")),
         limite_divisoes: limiteDivisoes,
         observacao,
         ativo: true
@@ -2793,9 +2813,9 @@
       if (autenticadoNestaSessao && document.getElementById("formAg").classList.contains("oculto") && !syncEmAndamento) {
         baixarSupabase();
       }
-    }, 20000);
-    buscarCredencialNoBanco().finally(() => aplicarTelaLogin());
-    baixarSupabase();
+    }, 30000);
+    aplicarTelaLogin();
+    buscarCredencialNoBanco().then(() => baixarSupabase()).catch(() => {});
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
