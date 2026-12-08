@@ -1013,7 +1013,7 @@
   <script>
     const SUPABASE_URL = "https://fhgaezrrhddiydtqqoar.supabase.co";
     const SUPABASE_KEY = "sb_publishable_pvG6ItIdzc6uY3ZZ3z1hNA_eGECB_Ku";
-    const CHAVE_LOCAL = "agenda_tabata_mobile_state_v9";
+    const CHAVE_LOCAL = "agenda_tabata_mobile_state_v10";
 
     const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
     const MESES_EXTENSO = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -1279,6 +1279,7 @@
         horaTermino,
         duracaoMin: parseInt(r.duracaoMin ?? r.duracao_min ?? 120, 10) || 120,
         folgaMin: parseInt(r.folgaMin ?? r.folga_min ?? 60, 10) || 60,
+        bloqueioDia: Boolean(r.bloqueioDia ?? r.bloqueio_dia ?? false),
         concluido,
         servico,
         cliente,
@@ -1359,6 +1360,34 @@
       return headers;
     }
 
+    async function upsertPorFiltro(tabela, filtroQuery, linha) {
+      const checkRes = await fetch(`${SUPABASE_URL}/rest/v1/${tabela}?${filtroQuery}&select=*&limit=1`, {
+        headers: headersSupa()
+      });
+      if (checkRes.ok) {
+        const existentes = await checkRes.json();
+        if (Array.isArray(existentes) && existentes.length > 0) {
+          const patchRes = await fetch(`${SUPABASE_URL}/rest/v1/${tabela}?${filtroQuery}`, {
+            method: "PATCH",
+            headers: headersSupa({ "Prefer": "return=minimal" }),
+            body: JSON.stringify(linha)
+          });
+          if (!patchRes.ok) {
+            throw new Error(`PATCH ${tabela} HTTP ${patchRes.status}`);
+          }
+          return;
+        }
+      }
+      const postRes = await fetch(`${SUPABASE_URL}/rest/v1/${tabela}`, {
+        method: "POST",
+        headers: headersSupa({ "Prefer": "return=minimal" }),
+        body: JSON.stringify(linha)
+      });
+      if (!postRes.ok) {
+        throw new Error(`POST ${tabela} HTTP ${postRes.status}`);
+      }
+    }
+
     async function buscarCredencialNoBanco() {
       try {
         const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_credenciais?id=eq.principal&select=id,usuario,senha`, {
@@ -1385,26 +1414,21 @@
           return { ok: true, cred: null };
         }
         return { ok: false, status: res.status, cred: est.credenciais || null };
-      } catch (err) {
+      } catch {
         return { ok: false, status: 0, cred: est.credenciais || null };
       }
     }
 
     async function salvarCredencialNoBanco(novoU, novaS) {
-      const payload = [{
-        id: "principal",
-        usuario: novoU,
-        senha: novaS,
-        atualizado_em: new Date().toISOString()
-      }];
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_credenciais?on_conflict=id`, {
-        method: "POST",
-        headers: headersSupa({ "Prefer": "resolution=merge-duplicates,return=representation" }),
-        body: JSON.stringify(payload)
-      });
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}`);
-      }
+      await upsertPorFiltro(
+        "agenda_credenciais",
+        "id=eq.principal",
+        {
+          id: "principal",
+          usuario: novoU,
+          senha: novaS
+        }
+      );
     }
 
     function aplicarTelaLogin() {
@@ -1499,55 +1523,46 @@
     }
 
     async function enviarClientesParaSupabase() {
-      try {
-        const linhas = (est.clientes || []).map(c => ({
-          nome: String(c.nome || "").trim(),
-          cpf: c.cpf || "",
-          telefone: c.telefone || "",
-          endereco: c.endereco || "",
-          preferencia: c.preferencia || ""
-        })).filter(c => c.nome);
-        if (!linhas.length) return;
-        await fetch(`${SUPABASE_URL}/rest/v1/agenda_clientes?on_conflict=nome`, {
-          method: "POST",
-          headers: headersSupa({ "Prefer": "resolution=merge-duplicates,return=minimal" }),
-          body: JSON.stringify(linhas)
-        });
-      } catch {}
+      for (const c of (est.clientes || [])) {
+        const nome = String(c.nome || "").trim();
+        if (!nome) continue;
+        await upsertPorFiltro(
+          "agenda_clientes",
+          `nome=eq.${encodeURIComponent(nome)}`,
+          {
+            nome,
+            cpf: c.cpf || "",
+            telefone: c.telefone || "",
+            endereco: c.endereco || "",
+            preferencia: c.preferencia || ""
+          }
+        );
+      }
     }
 
     async function enviarAgendamentosParaSupabase() {
-      try {
-        const linhas = (est.registros || []).map(r => ({
+      for (const r of (est.registros || [])) {
+        if (!r.data || !r.cliente) continue;
+        const linha = {
           data: r.data,
           hora_inicio: r.horaInicio,
           hora_termino: r.horaTermino || "",
           duracao_min: parseInt(r.duracaoMin || 120, 10),
           folga_min: parseInt(r.folgaMin || 60, 10),
-          concluido: Boolean(r.concluido),
+          bloqueio_dia: Boolean(r.bloqueioDia),
           servico: r.servico,
-          cliente: r.cliente,
-          cabelo_info: r.cabeloInfo || "",
-          dificuldade: r.dificuldadeCabelo || "Medio",
-          valor_total: lerNumero(r.valorTotal, 0),
-          valor_sinal_pago: lerNumero(r.valorSinalPago, 0),
-          sinal_pago: Boolean(r.sinalPago),
-          origem: r.origem || "MOBILE_WEB",
-          atualizado_em: new Date().toISOString()
-        })).filter(r => r.data && r.cliente);
-        if (!linhas.length) return;
-        await fetch(`${SUPABASE_URL}/rest/v1/agenda_agendamentos`, {
-          method: "POST",
-          headers: headersSupa({ "Prefer": "resolution=merge-duplicates,return=minimal" }),
-          body: JSON.stringify(linhas)
-        });
-      } catch {}
+          cliente: r.cliente
+        };
+        const filtro = r.id
+          ? `id=eq.${encodeURIComponent(r.id)}`
+          : `data=eq.${encodeURIComponent(r.data)}&hora_inicio=eq.${encodeURIComponent(r.horaInicio || "")}&cliente=eq.${encodeURIComponent(r.cliente)}`;
+        await upsertPorFiltro("agenda_agendamentos", filtro, linha);
+      }
     }
 
     async function enviarServicosParaSupabase() {
-      if (!est.servicos.length) return;
-      try {
-        const linhas = est.servicos.map(s => ({
+      for (const s of (est.servicos || [])) {
+        const linha = {
           nome: s.nome,
           categoria: s.categoria,
           variacao: s.variacao || "Sem Jumbo",
@@ -1561,66 +1576,54 @@
           permite_jumbo: s.permiteJumbo !== false,
           limite_divisoes: s.limiteDivisoes || null,
           observacao: s.observacao || null,
-          ativo: true,
-          atualizado_em: new Date().toISOString()
-        }));
-
-        await fetch(`${SUPABASE_URL}/rest/v1/agenda_servicos?on_conflict=nome,categoria,variacao`, {
-          method: "POST",
-          headers: headersSupa({ "Prefer": "resolution=merge-duplicates,return=minimal" }),
-          body: JSON.stringify(linhas)
-        });
-      } catch {}
+          ativo: true
+        };
+        const filtro = `nome=eq.${encodeURIComponent(s.nome)}&categoria=eq.${encodeURIComponent(s.categoria || "Feminino")}&variacao=eq.${encodeURIComponent(s.variacao || "Sem Jumbo")}`;
+        await upsertPorFiltro("agenda_servicos", filtro, linha);
+      }
     }
 
     async function enviarEstoqueParaSupabase() {
-      try {
-        const linhas = (est.estoque || []).map(it => ({
-          nome: it.nome,
-          quantidade: Math.max(0, parseInt(it.quantidade || 0, 10)),
-          preco_unitario: lerNumero(it.precoUnitario, 0),
-          atualizado_em: new Date().toISOString()
-        }));
-        if (!linhas.length) return;
-        await fetch(`${SUPABASE_URL}/rest/v1/agenda_estoque?on_conflict=nome`, {
-          method: "POST",
-          headers: headersSupa({ "Prefer": "resolution=merge-duplicates,return=minimal" }),
-          body: JSON.stringify(linhas)
-        });
-      } catch {}
+      for (const it of (est.estoque || [])) {
+        if (!it.nome) continue;
+        await upsertPorFiltro(
+          "agenda_estoque",
+          `nome=eq.${encodeURIComponent(it.nome)}`,
+          {
+            nome: it.nome,
+            quantidade: Math.max(0, parseInt(it.quantidade || 0, 10)),
+            preco_unitario: lerNumero(it.precoUnitario, 0)
+          }
+        );
+      }
     }
 
     async function enviarDiasParaSupabase() {
-      try {
-        const entries = Object.entries(est.diasInfo || {});
-        if (!entries.length) return;
-        const linhas = entries.map(([data, info]) => ({
-          data,
-          fechado_manual: Boolean(info?.fechado),
-          observacao: info?.obs || "",
-          atualizado_em: new Date().toISOString()
-        }));
-        await fetch(`${SUPABASE_URL}/rest/v1/agenda_dias?on_conflict=data`, {
-          method: "POST",
-          headers: headersSupa({ "Prefer": "resolution=merge-duplicates,return=minimal" }),
-          body: JSON.stringify(linhas)
-        });
-      } catch {}
+      for (const [data, info] of Object.entries(est.diasInfo || {})) {
+        if (!data) continue;
+        await upsertPorFiltro(
+          "agenda_dias",
+          `data=eq.${encodeURIComponent(data)}`,
+          {
+            data,
+            fechado_manual: Boolean(info?.fechado),
+            observacao: info?.obs || ""
+          }
+        );
+      }
     }
 
     async function enviarSupabase() {
       try {
         const { feitosHistorico, credenciais, ...dadosSemFeitos } = est;
-        const payload = [{
-          id: "principal",
-          dados: dadosSemFeitos,
-          atualizado_em: new Date().toISOString()
-        }];
-        await fetch(`${SUPABASE_URL}/rest/v1/agenda_estado?on_conflict=id`, {
-          method: "POST",
-          headers: headersSupa({ "Prefer": "resolution=merge-duplicates,return=minimal" }),
-          body: JSON.stringify(payload)
-        });
+        await upsertPorFiltro(
+          "agenda_estado",
+          "id=eq.principal",
+          {
+            id: "principal",
+            dados: dadosSemFeitos
+          }
+        );
         await Promise.all([
           enviarClientesParaSupabase(),
           enviarAgendamentosParaSupabase(),
@@ -1774,6 +1777,8 @@
         const feitosLocais = Array.isArray(est.feitosHistorico) ? est.feitosHistorico : [];
         const resCred = await buscarCredencialNoBanco();
         const credAtual = resCred?.cred || null;
+        let registrosDoEstado = [];
+
         const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_estado?id=eq.principal&select=dados`, {
           headers: headersSupa()
         });
@@ -1783,6 +1788,10 @@
             const base = estadoInicial();
             const hoje = obterDataSistemaReal();
             const rem = rows[0].dados;
+            registrosDoEstado = Array.isArray(rem.registros)
+              ? rem.registros.map(normalizarAgendamentoRemoto).filter(Boolean)
+              : [];
+
             est = {
               ...base,
               ...rem,
@@ -1809,15 +1818,25 @@
         if (cliRem) est.clientes = cliRem;
 
         const agRem = await buscarAgendamentosDiretoDoBanco();
+        const mapaAg = new Map();
+        registrosDoEstado.forEach(item => mapaAg.set(chaveAgendamento(item), item));
         if (agRem && agRem.length > 0) {
-          const mapaAg = new Map();
-          agRem.forEach(item => mapaAg.set(chaveAgendamento(item), item));
-          (est.registros || []).forEach(localItem => {
-            const k = chaveAgendamento(localItem);
-            if (!mapaAg.has(k)) mapaAg.set(k, localItem);
+          agRem.forEach(item => {
+            const k = chaveAgendamento(item);
+            const anterior = mapaAg.get(k);
+            mapaAg.set(k, {
+              ...(anterior || {}),
+              ...item,
+              valorTotal: item.valorTotal || anterior?.valorTotal || 0,
+              valorSinalPago: item.valorSinalPago || anterior?.valorSinalPago || 0,
+              sinalPago: item.sinalPago || anterior?.sinalPago || false,
+              cabeloInfo: item.cabeloInfo || anterior?.cabeloInfo || "",
+              dificuldadeCabelo: item.dificuldadeCabelo || anterior?.dificuldadeCabelo || "Medio",
+              concluido: anterior?.concluido ?? item.concluido
+            });
           });
-          est.registros = Array.from(mapaAg.values());
         }
+        est.registros = Array.from(mapaAg.values());
 
         const diasRem = await buscarDiasDiretoDoBanco();
         if (diasRem) est.diasInfo = { ...(est.diasInfo || {}), ...diasRem };
@@ -2148,6 +2167,7 @@
         horaTermino: minParaHhmm(fim),
         duracaoMin: dur,
         folgaMin: 60,
+        bloqueioDia: false,
         concluido: false,
         servico: `${info.srv ? info.srv.nome : "Trança"} (${descTam})`,
         cliente: cli ? cli.nome : "Cliente",
@@ -2160,7 +2180,7 @@
       };
 
       if (idxEdicaoAg >= 0 && est.registros[idxEdicaoAg]) {
-        est.registros[idxEdicaoAg] = reg;
+        est.registros[idxEdicaoAg] = { ...est.registros[idxEdicaoAg], ...reg };
       } else {
         est.registros.push(reg);
       }
