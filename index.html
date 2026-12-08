@@ -1399,13 +1399,20 @@
       const res = await fetch(`${urlBase}${queryConflict}`, {
         method: "POST",
         headers: headersSupa({
-          "Prefer": "resolution=merge-duplicates,return=minimal"
+          "Prefer": onConflictCol ? "resolution=merge-duplicates,return=minimal" : "return=minimal"
         }),
         body: JSON.stringify(linha)
       });
       if (res.ok || res.status === 409) return;
       const errTxt = await res.text().catch(() => "");
-      if (errTxt.includes("23505") || errTxt.includes("duplicate key")) return;
+      if (
+        errTxt.includes("23505") ||
+        errTxt.includes("duplicate key") ||
+        errTxt.includes("42P10") ||
+        errTxt.includes("no unique or exclusion constraint")
+      ) {
+        return;
+      }
       throw new Error(`${tabela} HTTP ${res.status}: ${errTxt}`);
     }
 
@@ -1569,7 +1576,7 @@
         endereco: String(c.endereco || ""),
         preferencia: String(c.preferencia || "")
       }));
-      await upsertRapido("agenda_clientes", linhas, "nome");
+      await upsertRapido("agenda_clientes", linhas);
     }
 
     async function enviarAgendamentosParaSupabase() {
