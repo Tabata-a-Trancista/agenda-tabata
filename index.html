@@ -1040,7 +1040,7 @@
   <script>
     const SUPABASE_URL = "https://fhgaezrrhddiydtqqoar.supabase.co";
     const SUPABASE_KEY = "sb_publishable_pvG6ItIdzc6uY3ZZ3z1hNA_eGECB_Ku";
-    const CHAVE_LOCAL = "agenda_tabata_mobile_state_v13";
+    const CHAVE_LOCAL = "agenda_tabata_mobile_state_v14";
 
     const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
     const MESES_EXTENSO = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -1635,8 +1635,12 @@
     async function enviarAgendamentosParaSupabase() {
       const itens = (est.registros || []).filter(r => r.data && r.cliente);
       if (!itens.length) return;
-      const linhas = itens.map(r => {
-        const obj = {
+
+      const comId = [];
+      const semId = [];
+
+      itens.forEach(r => {
+        const baseObj = {
           data: String(r.data),
           hora_inicio: String(r.horaInicio || "09:00"),
           hora_termino: String(r.horaTermino || ""),
@@ -1647,11 +1651,18 @@
           cliente: String(r.cliente)
         };
         if (r.id !== undefined && r.id !== null && !isNaN(Number(r.id))) {
-          obj.id = Number(r.id);
+          comId.push({ ...baseObj, id: Number(r.id) });
+        } else {
+          semId.push(baseObj);
         }
-        return obj;
       });
-      await upsertRapido("agenda_agendamentos", linhas);
+
+      if (comId.length) {
+        await upsertRapido("agenda_agendamentos", comId, "id");
+      }
+      if (semId.length) {
+        await upsertRapido("agenda_agendamentos", semId);
+      }
     }
 
     async function enviarServicosParaSupabase() {
