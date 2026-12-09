@@ -440,22 +440,34 @@ async function removerAgendamentoNoSupabase(item) {
         method: "DELETE",
         headers: headersSupa()
       });
-    } else if (item.data && item.cliente) {
-      await fetch(`${SUPABASE_URL}/rest/v1/agenda_agendamentos?data=eq.${encodeURIComponent(item.data)}&hora_inicio=eq.${encodeURIComponent(item.horaInicio || "")}`, {
+    }
+    if (item.paymentId) {
+      await fetch(`${SUPABASE_URL}/rest/v1/agenda_agendamentos?cliente=ilike.*${encodeURIComponent(item.paymentId)}*`, {
         method: "DELETE",
         headers: headersSupa()
       });
     }
+    if (item.data && item.horaInicio) {
+      await fetch(`${SUPABASE_URL}/rest/v1/agenda_agendamentos?data=eq.${encodeURIComponent(item.data)}&hora_inicio=eq.${encodeURIComponent(item.horaInicio)}`, {
+        method: "DELETE",
+        headers: headersSupa()
+      });
+    }
+    if (typeof salvarEstadoSemAgendamentosFantasma === "function") {
+      await salvarEstadoSemAgendamentosFantasma();
+    }
   } catch {}
 }
 
-function excluirAg(idx) {
+async function excluirAg(idx) {
   if (!confirm("Remover agendamento?")) return;
   const removido = est.registros[idx];
   est.registros.splice(idx, 1);
   renderTudo();
-  persistirTudo();
-  removerAgendamentoNoSupabase(removido);
+  try {
+    localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
+  } catch {}
+  await removerAgendamentoNoSupabase(removido);
 }
 
 function alternarFecharDia() {
