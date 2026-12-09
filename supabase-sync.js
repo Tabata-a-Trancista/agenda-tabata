@@ -1,0 +1,948 @@
+const SUPABASE_URL = "https://fhgaezrrhddiydtqqoar.supabase.co";
+const SUPABASE_KEY = "sb_publishable_pvG6ItIdzc6uY3ZZ3z1hNA_eGECB_Ku";
+const CHAVE_LOCAL = "agenda_tabata_mobile_state_v14";
+
+const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+const MESES_EXTENSO = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sab"];
+
+const SERVICOS_BLOQUEADOS_MASCULINO = new Set([
+  "gipsy braids",
+  "goddess braids",
+  "lemonade",
+  "entrelacamento com fibra",
+  "entrelace",
+  "crochet braids com fibra",
+  "crochet braids",
+  "french curl",
+  "faux locks"
+]);
+
+function obterDataSistemaReal() {
+  const agora = new Date();
+  return {
+    ano: agora.getFullYear(),
+    mes0: agora.getMonth(),
+    dia: agora.getDate()
+  };
+}
+
+function ehDiaPassadoNoMes(ano, mes0, dia) {
+  const hoje = obterDataSistemaReal();
+  return ano === hoje.ano && mes0 === hoje.mes0 && dia < hoje.dia;
+}
+
+function normTxt(s) {
+  return (s || "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+}
+
+function soDigitos(s) {
+  return String(s || "").replace(/\D+/g, "").trim();
+}
+
+function extrairNomeLimpoCliente(rawCliente) {
+  return String(rawCliente || "")
+    .replace(/\s*\[PIX\s+[^\]]+\]\s*/gi, " ")
+    .replace(/\s*\(\s*\(?\d{2}\)?\s*\d{4,5}-?\d{4}\s*\)\s*$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function extrairPixIdCliente(rawCliente) {
+  const m = /\[PIX\s+([^\]]+)\]/i.exec(String(rawCliente || ""));
+  return m ? String(m[1] || "").trim() : "";
+}
+
+function deduplicarClientes(lista) {
+  if (!Array.isArray(lista)) return [];
+  const mapa = new Map();
+  lista.forEach(c => {
+    if (!c || typeof c !== "object") return;
+    const nomeLimpo = extrairNomeLimpoCliente(c.nome || "");
+    const cpfLimpo = soDigitos(c.cpf || "");
+    const telLimpo = soDigitos(c.telefone || "");
+    if (!nomeLimpo && !cpfLimpo && !telLimpo) return;
+
+    const chave = cpfLimpo
+      ? `cpf:${cpfLimpo}`
+      : (telLimpo ? `tel:${telLimpo}` : `nome:${normTxt(nomeLimpo)}`);
+
+    const anterior = mapa.get(chave);
+    if (!anterior) {
+      mapa.set(chave, {
+        nome: nomeLimpo || "Cliente",
+        cpf: String(c.cpf || "").trim(),
+        telefone: String(c.telefone || "").trim(),
+        endereco: String(c.endereco || "").trim(),
+        preferencia: String(c.preferencia || "").trim()
+      });
+    } else {
+      mapa.set(chave, {
+        nome: anterior.nome || nomeLimpo || "Cliente",
+        cpf: anterior.cpf || String(c.cpf || "").trim(),
+        telefone: anterior.telefone || String(c.telefone || "").trim(),
+        endereco: anterior.endereco || String(c.endereco || "").trim(),
+        preferencia: anterior.preferencia || String(c.preferencia || "").trim()
+      });
+    }
+  });
+  return Array.from(mapa.values());
+}
+
+function lerNumero(val, fallback = 0) {
+  if (val === undefined || val === null || val === "") return fallback;
+  const limpo = String(val).replace(/[^\d,.-]/g, "").replace(",", ".");
+  const n = parseFloat(limpo);
+  return isNaN(n) ? fallback : n;
+}
+
+function lerDuracaoHoras(rawHoras, rawMin, fallbackHoras) {
+  if (rawHoras !== undefined && rawHoras !== null && String(rawHoras).trim() !== "") {
+    const h = lerNumero(rawHoras, NaN);
+    if (!isNaN(h) && h > 0) return Math.round(h * 100) / 100;
+  }
+  if (rawMin !== undefined && rawMin !== null && String(rawMin).trim() !== "") {
+    const m = lerNumero(rawMin, NaN);
+    if (!isNaN(m) && m > 0) return Math.round((m / 60) * 100) / 100;
+  }
+  return fallbackHoras;
+}
+
+function horasParaMinutos(horas) {
+  return Math.round((Number(horas) || 0) * 60);
+}
+
+function formatarHoras(horas) {
+  const h = Number(horas) || 0;
+  const totalMin = Math.round(h * 60);
+  if (totalMin > 0 && totalMin < 60) return `${totalMin}min`;
+  const str = h.toFixed(2).replace(/\.?0+$/, "").replace(".", "h");
+  return str.includes("h") ? str : `${str}h`;
+}
+
+function normalizarVariacaoNome(variacaoRaw, servicoNome) {
+  const limpo = String(variacaoRaw || "").trim();
+  const n = normTxt(limpo);
+  if (!limpo || n === "s/jumbo" || n === "s/ adicional/jumbo" || n === "sem adicional de jumbo" || n === "sem jumbo") {
+    return "Sem Jumbo";
+  }
+  if (n === "c/jumbo" || n === "c/ adicional/jumbo" || n === "com adicional de jumbo" || n === "com jumbo") {
+    return "Com Jumbo";
+  }
+  if (normTxt(servicoNome) === "ponytail" && n.includes("jumbo")) {
+    return "Somente Jumbo";
+  }
+  return limpo;
+}
+
+function servicoExigeJumbo(srv) {
+  if (!srv) return false;
+  if (srv.permiteJumbo === false) return false;
+  const v = normTxt(srv.variacao || "");
+  if (v.includes("sem jumbo") || v.includes("sem adicional")) return false;
+  if (v.includes("com jumbo") || v.includes("somente jumbo") || v.includes("jumbo")) return true;
+  return false;
+}
+
+function normalizarServicoRemoto(s) {
+  if (!s || typeof s !== "object") return null;
+  if (s.ativo === false) return null;
+
+  const nome = String(s.nome || s.servico || s.titulo || "").trim();
+  if (!nome) return null;
+
+  const catRaw = normTxt(s.categoria || s.genero || s.tipo || "feminino");
+  const categoria = catRaw.includes("masc") ? "Masculino" : "Feminino";
+
+  const nomeNorm = normTxt(nome);
+  if (categoria === "Masculino" && SERVICOS_BLOQUEADOS_MASCULINO.has(nomeNorm)) {
+    return null;
+  }
+  if (nomeNorm === "french curl" && categoria !== "Feminino") {
+    return null;
+  }
+
+  const variacao = normalizarVariacaoNome(s.variacao || s.opcao || "", nome);
+  const tipoMedidaRaw = normTxt(s.tipo_medida || s.tipoMedida || "");
+  const tipoMedida = (tipoMedidaRaw === "variacao_unica" || tipoMedidaRaw === "unica") ? "variacao_unica" : "tamanho";
+
+  const curtoHoras = lerDuracaoHoras(
+    s.curtoHoras ?? s.curto_horas ?? s.horas_curto ?? s.duracao_curto_horas ?? s.curto,
+    s.curtoMin ?? s.curto_min ?? s.minutos_curto ?? s.duracao_curto,
+    2
+  );
+  const medioHoras = lerDuracaoHoras(
+    s.medioHoras ?? s.medio_horas ?? s.horas_medio ?? s.duracao_medio_horas ?? s.medio,
+    s.medioMin ?? s.medio_min ?? s.minutos_medio ?? s.duracao_medio,
+    curtoHoras
+  );
+  const longoHoras = lerDuracaoHoras(
+    s.longoHoras ?? s.longo_horas ?? s.horas_longo ?? s.duracao_longo_horas ?? s.longo,
+    s.longoMin ?? s.longo_min ?? s.minutos_longo ?? s.duracao_longo,
+    medioHoras
+  );
+
+  const precoBaseGenerico = lerNumero(s.preco ?? s.valor ?? s.preco_base ?? s.valor_base, 0);
+  const precoCurto = lerNumero(s.precoCurto ?? s.preco_curto ?? s.valor_curto ?? s.preco_c, precoBaseGenerico);
+  const precoMedio = lerNumero(s.precoMedio ?? s.preco_medio ?? s.valor_medio ?? s.preco_m, precoCurto || precoBaseGenerico);
+  const precoLongo = lerNumero(s.precoLongo ?? s.preco_longo ?? s.valor_longo ?? s.preco_l, precoMedio || precoCurto || precoBaseGenerico);
+
+  const varNorm = normTxt(variacao);
+  const permiteJumbo = varNorm.includes("sem jumbo") || varNorm.includes("sem adicional")
+    ? false
+    : (s.permite_jumbo !== undefined ? Boolean(s.permite_jumbo) : (s.permiteJumbo !== undefined ? Boolean(s.permiteJumbo) : true));
+  const limiteDivisoes = String(s.limite_divisoes ?? s.limiteDivisoes ?? "").trim();
+  const observacao = String(s.observacao ?? s.obs ?? "").trim();
+
+  return {
+    id: s.id ?? null,
+    nome,
+    categoria,
+    variacao,
+    tipoMedida,
+    curtoHoras,
+    medioHoras,
+    longoHoras,
+    curtoMin: horasParaMinutos(curtoHoras),
+    medioMin: horasParaMinutos(medioHoras),
+    longoMin: horasParaMinutos(longoHoras),
+    precoCurto,
+    precoMedio,
+    precoLongo,
+    permiteJumbo,
+    limiteDivisoes,
+    observacao
+  };
+}
+
+function chaveServico(item) {
+  return `${normTxt(item.nome)}::${normTxt(item.categoria)}::${normTxt(item.variacao)}`;
+}
+
+function normalizarAgendamentoRemoto(r) {
+  if (!r || typeof r !== "object") return null;
+  const data = String(r.data || r.data_agendamento || "").trim();
+  const horaInicio = String(r.horaInicio ?? r.hora_inicio ?? r.horario ?? "09:00").slice(0, 5);
+  const horaTermino = String(r.horaTermino ?? r.hora_termino ?? "").slice(0, 5);
+  const clienteRaw = String(r.cliente || r.cliente_nome || r.nome_cliente || "Cliente").trim();
+  const cliente = extrairNomeLimpoCliente(clienteRaw) || "Cliente";
+  const paymentId = String(r.paymentId || r.payment_id || extrairPixIdCliente(clienteRaw) || "").trim();
+  const servico = String(r.servico || r.servico_nome || r.tranca || "Trança").trim();
+  if (!data && !cliente && !servico) return null;
+
+  const valorTotal = lerNumero(r.valorTotal ?? r.valor_total ?? r.valor, 0);
+  const valorSinalPago = lerNumero(r.valorSinalPago ?? r.valor_sinal_pago ?? r.sinal_pago_valor ?? r.valorSinal ?? r.valor_sinal, 0);
+  const sinalPago = r.sinalPago !== undefined ? Boolean(r.sinalPago) : (r.sinal_pago !== undefined ? Boolean(r.sinal_pago) : valorSinalPago > 0);
+  const concluido = r.concluido !== undefined ? Boolean(r.concluido) : false;
+
+  const idLimpo = (r.id !== undefined && r.id !== null && String(r.id).trim() !== "" && !isNaN(Number(r.id)))
+    ? Number(r.id)
+    : null;
+
+  return {
+    id: idLimpo,
+    data,
+    horaInicio,
+    horaTermino,
+    duracaoMin: parseInt(r.duracaoMin ?? r.duracao_min ?? 120, 10) || 120,
+    folgaMin: parseInt(r.folgaMin ?? r.folga_min ?? 60, 10) || 60,
+    bloqueioDia: Boolean(r.bloqueioDia ?? r.bloqueio_dia ?? false),
+    concluido,
+    servico,
+    cliente,
+    paymentId,
+    cabeloInfo: String(r.cabeloInfo ?? r.cabelo_info ?? r.cabelo ?? "").trim(),
+    observacaoItem: String(r.observacaoItem ?? r.observacao_item ?? r.obs_cabelo ?? "").trim(),
+    dificuldadeCabelo: String(r.dificuldadeCabelo ?? r.dificuldade_cabelo ?? r.dificuldade ?? "Medio").trim(),
+    valorTotal,
+    valorSinalPago,
+    sinalPago,
+    origem: String(r.origem || "SUPABASE").trim()
+  };
+}
+
+function mesclarAgendamentosSemDuplicar(listaA, listaB) {
+  const mapa = new Map();
+  const todos = [...(Array.isArray(listaA) ? listaA : []), ...(Array.isArray(listaB) ? listaB : [])];
+
+  todos.forEach(raw => {
+    const item = normalizarAgendamentoRemoto(raw);
+    if (!item) return;
+
+    const pixKey = item.paymentId ? `pix:${item.paymentId}` : "";
+    const slotKey = item.data && item.horaInicio ? `slot:${item.data}::${item.horaInicio}` : "";
+    const chaveExistente = (pixKey && mapa.has(pixKey)) ? pixKey : ((slotKey && mapa.has(slotKey)) ? slotKey : (pixKey || slotKey || `id:${item.id || Math.random()}`));
+
+    const anterior = mapa.get(chaveExistente);
+    if (!anterior) {
+      mapa.set(chaveExistente, item);
+      if (pixKey && slotKey && chaveExistente === pixKey && !mapa.has(slotKey)) {
+        mapa.set(slotKey, item);
+      }
+      return;
+    }
+
+    const totalEscolhido = Math.max(Number(anterior.valorTotal || 0), Number(item.valorTotal || 0));
+    const sinalEscolhido = Math.max(Number(anterior.valorSinalPago || 0), Number(item.valorSinalPago || 0));
+    const servicoEscolhido = (anterior.servico && anterior.servico.length >= item.servico.length)
+      ? anterior.servico
+      : item.servico;
+
+    const mesclado = {
+      ...anterior,
+      ...item,
+      id: item.id ?? anterior.id,
+      cliente: item.cliente && item.cliente !== "Cliente" ? item.cliente : anterior.cliente,
+      servico: servicoEscolhido,
+      paymentId: item.paymentId || anterior.paymentId || "",
+      valorTotal: totalEscolhido,
+      valorSinalPago: sinalEscolhido,
+      sinalPago: Boolean(anterior.sinalPago || item.sinalPago || sinalEscolhido > 0),
+      cabeloInfo: item.cabeloInfo || anterior.cabeloInfo || "",
+      observacaoItem: item.observacaoItem || anterior.observacaoItem || "",
+      dificuldadeCabelo: item.dificuldadeCabelo || anterior.dificuldadeCabelo || "Medio",
+      concluido: anterior.concluido ?? item.concluido
+    };
+
+    mapa.set(chaveExistente, mesclado);
+    if (pixKey) mapa.set(pixKey, mesclado);
+    if (slotKey) mapa.set(slotKey, mesclado);
+  });
+
+  const unicos = [];
+  const vistosObj = new Set();
+  mapa.forEach(val => {
+    if (!vistosObj.has(val)) {
+      vistosObj.add(val);
+      unicos.push(val);
+    }
+  });
+  return unicos;
+}
+
+function estadoInicial() {
+  const hoje = obterDataSistemaReal();
+  return {
+    anoAtual: hoje.ano,
+    mesSelecionado: hoje.mes0,
+    diaSelecionado: hoje.dia,
+    ajusteCaixa: 0,
+    credenciais: {
+      usuario: "Tábata",
+      senha: ""
+    },
+    diasInfo: {},
+    servicos: [],
+    clientes: [
+      { nome: "Ana Souza", cpf: "123.456.789-01", telefone: "(13) 99111-2233", endereco: "Centro, Itanhaém", preferencia: "Box Braids castanho" }
+    ],
+    estoque: [
+      { nome: "Jumbo Preto 60cm", quantidade: 15, precoUnitario: 22 },
+      { nome: "Jumbo Castanho 80cm", quantidade: 12, precoUnitario: 22 }
+    ],
+    registros: [],
+    feitosHistorico: []
+  };
+}
+
+let est = (() => {
+  const base = estadoInicial();
+  try {
+    const raw = localStorage.getItem(CHAVE_LOCAL);
+    if (!raw) return base;
+    const parsed = JSON.parse(raw);
+    const hoje = obterDataSistemaReal();
+    return {
+      ...base,
+      ...parsed,
+      anoAtual: hoje.ano,
+      mesSelecionado: typeof parsed.mesSelecionado === "number" ? parsed.mesSelecionado : hoje.mes0,
+      diaSelecionado: typeof parsed.diaSelecionado === "number" ? parsed.diaSelecionado : hoje.dia,
+      clientes: deduplicarClientes(parsed.clientes),
+      registros: mesclarAgendamentosSemDuplicar(parsed.registros, []),
+      servicos: Array.isArray(parsed.servicos) ? parsed.servicos.map(normalizarServicoRemoto).filter(Boolean) : [],
+      feitosHistorico: Array.isArray(parsed.feitosHistorico) ? parsed.feitosHistorico : [],
+      credenciais: {
+        ...base.credenciais,
+        ...(parsed.credenciais || {})
+      }
+    };
+  } catch {
+    return base;
+  }
+})();
+
+let autenticadoNestaSessao = false;
+let filtroSrvAtual = "Todos";
+let filtroAgGeneroAtual = "Feminino";
+let idxEdicaoAg = -1;
+let terminoEditadoManual = false;
+let sinalEditadoManual = false;
+let timerSyncBackground = null;
+let syncEmAndamento = false;
+let syncPendente = false;
+
+function headersSupa(extra = {}) {
+  const headers = {
+    "Content-Type": "application/json",
+    "apikey": SUPABASE_KEY,
+    ...extra
+  };
+  if (typeof SUPABASE_KEY === "string" && SUPABASE_KEY.startsWith("eyJ")) {
+    headers["Authorization"] = `Bearer ${SUPABASE_KEY}`;
+  }
+  return headers;
+}
+
+async function upsertRapido(tabela, linha, onConflictCol = "") {
+  const urlBase = `${SUPABASE_URL}/rest/v1/${tabela}`;
+  const queryConflict = onConflictCol ? `?on_conflict=${encodeURIComponent(onConflictCol)}` : "";
+  const res = await fetch(`${urlBase}${queryConflict}`, {
+    method: "POST",
+    headers: headersSupa({
+      "Prefer": onConflictCol ? "resolution=merge-duplicates,return=minimal" : "return=minimal"
+    }),
+    body: JSON.stringify(linha)
+  });
+  if (res.ok || res.status === 409) return;
+  const errTxt = await res.text().catch(() => "");
+  if (
+    errTxt.includes("23505") ||
+    errTxt.includes("duplicate key") ||
+    errTxt.includes("42P10") ||
+    errTxt.includes("no unique or exclusion constraint")
+  ) {
+    return;
+  }
+  throw new Error(`${tabela} HTTP ${res.status}: ${errTxt}`);
+}
+
+async function buscarCredencialNoBanco() {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 3500);
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_credenciais?id=eq.principal&select=id,usuario,senha`, {
+      signal: controller.signal,
+      headers: headersSupa()
+    });
+    clearTimeout(timeout);
+    if (res.ok) {
+      const rows = await res.json();
+      if (Array.isArray(rows) && rows[0]) {
+        const cred = {
+          usuario: String(rows[0].usuario || "").trim(),
+          senha: String(rows[0].senha || "").trim()
+        };
+        if (cred.usuario || cred.senha) {
+          est.credenciais = cred;
+          try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
+          const uInput = document.getElementById("loginUser");
+          if (uInput && !uInput.value && cred.usuario) {
+            uInput.value = cred.usuario;
+          }
+          return { ok: true, cred };
+        }
+      }
+      return { ok: true, cred: null };
+    }
+    return { ok: false, status: res.status, cred: est.credenciais || null };
+  } catch {
+    clearTimeout(timeout);
+    return { ok: false, status: 0, cred: est.credenciais || null };
+  }
+}
+
+async function salvarCredencialNoBanco(novoU, novaS) {
+  await upsertRapido(
+    "agenda_credenciais",
+    {
+      id: "principal",
+      usuario: novoU,
+      senha: novaS
+    },
+    "id"
+  );
+}
+
+function aplicarTelaLogin() {
+  const telaLogin = document.getElementById("telaLogin");
+  const appPrincipal = document.getElementById("appPrincipal");
+  if (autenticadoNestaSessao) {
+    telaLogin.classList.add("oculto");
+    appPrincipal.classList.remove("oculto");
+    if (typeof renderTudo === "function") renderTudo();
+  } else {
+    appPrincipal.classList.add("oculto");
+    telaLogin.classList.remove("oculto");
+    const uInput = document.getElementById("loginUser");
+    if (uInput && !uInput.value) {
+      uInput.value = est.credenciais.usuario || "Tábata";
+    }
+  }
+  if (typeof atualizarEstadoVinil === "function") atualizarEstadoVinil();
+}
+
+async function efetuarLogin(ev) {
+  ev.preventDefault();
+  const u = (document.getElementById("loginUser").value || "").trim();
+  const s = (document.getElementById("loginPass").value || "").trim();
+  const erro = document.getElementById("loginErro");
+  const btnEntrar = document.getElementById("btnEntrarLogin");
+
+  erro.classList.add("oculto");
+  if (btnEntrar) btnEntrar.disabled = true;
+
+  try {
+    let usuarioEsperado = String(est.credenciais.usuario || "").trim();
+    let senhaEsperada = String(est.credenciais.senha || "").trim();
+
+    const uLocalOk = Boolean(usuarioEsperado) && normTxt(u) === normTxt(usuarioEsperado);
+    const sLocalOk = Boolean(senhaEsperada) && s === senhaEsperada;
+
+    if (uLocalOk && sLocalOk) {
+      autenticadoNestaSessao = true;
+      erro.classList.add("oculto");
+      document.getElementById("loginPass").value = "";
+      aplicarTelaLogin();
+      if (typeof iniciarMusicaAutomaticaPosLogin === "function") iniciarMusicaAutomaticaPosLogin();
+      buscarCredencialNoBanco().then(() => baixarSupabase()).catch(() => {});
+      return;
+    }
+
+    const resBanco = await buscarCredencialNoBanco();
+    const credBanco = resBanco.cred;
+    usuarioEsperado = String(credBanco?.usuario || usuarioEsperado || "").trim();
+    senhaEsperada = String(credBanco?.senha || senhaEsperada || "").trim();
+
+    if (!resBanco.ok && !senhaEsperada) {
+      const detalhe = resBanco.status ? ` (Erro ${resBanco.status})` : "";
+      erro.textContent = `Não foi possível consultar a senha no Supabase${detalhe}. Verifique a conexão e tente novamente.`;
+      erro.classList.remove("oculto");
+      return;
+    }
+
+    const uOk = normTxt(u) === normTxt(usuarioEsperado);
+    const sOk = Boolean(senhaEsperada) && s === senhaEsperada;
+
+    if (uOk && sOk) {
+      est.credenciais = { usuario: usuarioEsperado, senha: senhaEsperada };
+      try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
+      autenticadoNestaSessao = true;
+      erro.classList.add("oculto");
+      document.getElementById("loginPass").value = "";
+      aplicarTelaLogin();
+      if (typeof iniciarMusicaAutomaticaPosLogin === "function") iniciarMusicaAutomaticaPosLogin();
+      baixarSupabase();
+    } else {
+      erro.textContent = "Usuário ou senha inválidos.";
+      erro.classList.remove("oculto");
+    }
+  } finally {
+    if (btnEntrar) btnEntrar.disabled = false;
+  }
+}
+
+function sairParaLogin() {
+  autenticadoNestaSessao = false;
+  if (typeof audioPlayer !== "undefined") audioPlayer.pause();
+  if (typeof tocandoMusica !== "undefined") tocandoMusica = false;
+  aplicarTelaLogin();
+}
+
+async function salvarNovaCredencial() {
+  const novoU = document.getElementById("credNovoUser").value.trim();
+  const novaS = document.getElementById("credNovaSenha").value.trim();
+  if (!novoU || !novaS) {
+    alert("Preencha o novo usuário e a nova senha.");
+    return;
+  }
+  try {
+    await salvarCredencialNoBanco(novoU, novaS);
+    est.credenciais = { usuario: novoU, senha: novaS };
+    document.getElementById("credNovaSenha").value = "";
+    try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
+    alert("Login e senha salvos na tabela agenda_credenciais do Supabase!");
+  } catch {
+    alert("Não foi possível salvar no Supabase. Verifique a tabela agenda_credenciais e as permissões.");
+  }
+}
+
+async function sincronizarClienteUnicoNoBanco(cli) {
+  const nomeLimpo = extrairNomeLimpoCliente(cli.nome || "");
+  const cpfDig = soDigitos(cli.cpf || "");
+  const telDig = soDigitos(cli.telefone || "");
+  if (!nomeLimpo && !cpfDig && !telDig) return;
+
+  const payload = {
+    nome: nomeLimpo || "Cliente",
+    cpf: String(cli.cpf || "").trim(),
+    telefone: String(cli.telefone || "").trim(),
+    endereco: String(cli.endereco || "").trim(),
+    preferencia: String(cli.preferencia || "").trim()
+  };
+
+  try {
+    const resAll = await fetch(`${SUPABASE_URL}/rest/v1/agenda_clientes?select=id,nome,cpf,telefone&limit=1000`, {
+      headers: headersSupa()
+    });
+    if (resAll.ok) {
+      const rows = await resAll.json();
+      if (Array.isArray(rows)) {
+        const match = rows.find(r => {
+          const rCpf = soDigitos(r.cpf || "");
+          const rTel = soDigitos(r.telefone || "");
+          const rNome = normTxt(extrairNomeLimpoCliente(r.nome || ""));
+          if (cpfDig && rCpf && cpfDig === rCpf) return true;
+          if (!cpfDig && telDig && rTel && telDig === rTel) return true;
+          if (!cpfDig && !telDig && nomeLimpo && rNome && normTxt(nomeLimpo) === rNome) return true;
+          return false;
+        });
+
+        if (match && match.id !== undefined && match.id !== null) {
+          await fetch(`${SUPABASE_URL}/rest/v1/agenda_clientes?id=eq.${encodeURIComponent(match.id)}`, {
+            method: "PATCH",
+            headers: headersSupa({ "Prefer": "return=minimal" }),
+            body: JSON.stringify(payload)
+          });
+          return;
+        }
+      }
+    }
+  } catch {}
+
+  await upsertRapido("agenda_clientes", payload);
+}
+
+async function enviarClientesParaSupabase() {
+  const itens = deduplicarClientes(est.clientes);
+  est.clientes = itens;
+  if (!itens.length) return;
+  for (const c of itens) {
+    await sincronizarClienteUnicoNoBanco(c);
+  }
+}
+
+async function enviarAgendamentosParaSupabase() {
+  const itens = mesclarAgendamentosSemDuplicar(est.registros, []).filter(r => r.data && r.cliente);
+  est.registros = itens;
+  if (!itens.length) return;
+
+  const comId = [];
+  const semId = [];
+
+  itens.forEach(r => {
+    const rotuloCliente = r.paymentId
+      ? `${r.cliente} (${r.telefone || ""}) [PIX ${r.paymentId}]`.replace(/\s+\(\)\s+/, " ")
+      : r.cliente;
+
+    const baseObj = {
+      data: String(r.data),
+      hora_inicio: String(r.horaInicio || "09:00"),
+      hora_termino: String(r.horaTermino || ""),
+      duracao_min: parseInt(r.duracaoMin || 120, 10),
+      folga_min: parseInt(r.folgaMin || 60, 10),
+      bloqueio_dia: Boolean(r.bloqueioDia),
+      servico: String(r.servico || "Trança"),
+      cliente: String(rotuloCliente).trim()
+    };
+    if (r.id !== undefined && r.id !== null && !isNaN(Number(r.id))) {
+      comId.push({ ...baseObj, id: Number(r.id) });
+    } else {
+      semId.push(baseObj);
+    }
+  });
+
+  if (comId.length) {
+    await upsertRapido("agenda_agendamentos", comId, "id");
+  }
+  if (semId.length) {
+    await upsertRapido("agenda_agendamentos", semId);
+  }
+}
+
+async function enviarEstoqueParaSupabase() {
+  const itens = (est.estoque || []).filter(it => it.nome);
+  if (!itens.length) return;
+  const linhas = itens.map(it => ({
+    nome: String(it.nome),
+    quantidade: Math.max(0, parseInt(it.quantidade || 0, 10)),
+    preco_unitario: lerNumero(it.precoUnitario, 0)
+  }));
+  await upsertRapido("agenda_estoque", linhas, "nome");
+}
+
+async function enviarDiasParaSupabase() {
+  const entries = Object.entries(est.diasInfo || {}).filter(([data]) => Boolean(data));
+  if (!entries.length) return;
+  const linhas = entries.map(([data, info]) => ({
+    data,
+    fechado_manual: Boolean(info?.fechado),
+    observacao: String(info?.obs || "")
+  }));
+  await upsertRapido("agenda_dias", linhas, "data");
+}
+
+async function enviarSupabase() {
+  if (syncEmAndamento) {
+    syncPendente = true;
+    return;
+  }
+  syncEmAndamento = true;
+  try {
+    est.clientes = deduplicarClientes(est.clientes);
+    est.registros = mesclarAgendamentosSemDuplicar(est.registros, []);
+    const { feitosHistorico, credenciais, ...dadosSemFeitos } = est;
+    await upsertRapido(
+      "agenda_estado",
+      {
+        id: "principal",
+        dados: dadosSemFeitos
+      },
+      "id"
+    );
+    await Promise.allSettled([
+      enviarClientesParaSupabase(),
+      enviarAgendamentosParaSupabase(),
+      enviarEstoqueParaSupabase(),
+      enviarDiasParaSupabase()
+    ]);
+    const elSync = document.getElementById("statusSync");
+    if (elSync && (typeof tocandoMusica === "undefined" || !tocandoMusica)) {
+      elSync.textContent = "Sincronizado com Supabase";
+    }
+  } catch {
+    const elSync = document.getElementById("statusSync");
+    if (elSync && (typeof tocandoMusica === "undefined" || !tocandoMusica)) {
+      elSync.textContent = "Salvo localmente (offline)";
+    }
+  } finally {
+    syncEmAndamento = false;
+    if (syncPendente) {
+      syncPendente = false;
+      enviarSupabase();
+    }
+  }
+}
+
+async function buscarServicosDiretoDoBanco() {
+  const mapa = new Map();
+
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_servicos?select=*&order=id.asc&limit=1000`, {
+      headers: headersSupa()
+    });
+    if (res.ok) {
+      const rows = await res.json();
+      if (Array.isArray(rows)) {
+        rows.forEach(r => {
+          const item = normalizarServicoRemoto(r);
+          if (item) mapa.set(chaveServico(item), item);
+        });
+      }
+    }
+  } catch {}
+
+  try {
+    const resEst = await fetch(`${SUPABASE_URL}/rest/v1/agenda_estado?id=eq.principal&select=dados`, {
+      headers: headersSupa()
+    });
+    if (resEst.ok) {
+      const rowsEst = await resEst.json();
+      const dados = rowsEst?.[0]?.dados;
+      const listas = [dados?.servicos, dados?.catalogo, dados?.servicosCatalogo];
+      listas.forEach(lista => {
+        if (Array.isArray(lista)) {
+          lista.forEach(r => {
+            const item = normalizarServicoRemoto(r);
+            if (item) {
+              const k = chaveServico(item);
+              if (!mapa.has(k)) mapa.set(k, item);
+            }
+          });
+        }
+      });
+    }
+  } catch {}
+
+  return Array.from(mapa.values());
+}
+
+async function buscarEstoqueDiretoDoBanco() {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_estoque?select=*&order=id.asc&limit=1000`, {
+      headers: headersSupa()
+    });
+    if (res.ok) {
+      const rows = await res.json();
+      if (Array.isArray(rows) && rows.length > 0) {
+        return rows.map(r => ({
+          nome: String(r.nome || "").trim(),
+          quantidade: Math.max(0, parseInt(r.quantidade ?? 0, 10)),
+          precoUnitario: lerNumero(r.preco_unitario ?? r.precoUnitario, 0)
+        })).filter(it => it.nome);
+      }
+    }
+  } catch {}
+  return null;
+}
+
+async function buscarClientesDiretoDoBanco() {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_clientes?select=*&order=id.asc&limit=1000`, {
+      headers: headersSupa()
+    });
+    if (res.ok) {
+      const rows = await res.json();
+      if (Array.isArray(rows) && rows.length > 0) {
+        return deduplicarClientes(rows.map(r => ({
+          nome: String(r.nome || "").trim(),
+          cpf: r.cpf || "",
+          telefone: r.telefone || "",
+          endereco: r.endereco || "",
+          preferencia: r.preferencia || ""
+        })));
+      }
+    }
+  } catch {}
+  return null;
+}
+
+async function buscarAgendamentosDiretoDoBanco() {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_agendamentos?select=*&order=id.asc&limit=1000`, {
+      headers: headersSupa()
+    });
+    if (res.ok) {
+      const rows = await res.json();
+      if (Array.isArray(rows) && rows.length > 0) {
+        return rows.map(normalizarAgendamentoRemoto).filter(Boolean);
+      }
+    }
+  } catch {}
+  return null;
+}
+
+async function buscarDiasDiretoDoBanco() {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_dias?select=*&limit=1000`, {
+      headers: headersSupa()
+    });
+    if (res.ok) {
+      const rows = await res.json();
+      if (Array.isArray(rows) && rows.length > 0) {
+        const mapa = {};
+        rows.forEach(r => {
+          if (r.data) {
+            mapa[r.data] = {
+              fechado: Boolean(r.fechado_manual),
+              obs: r.observacao || ""
+            };
+          }
+        });
+        return mapa;
+      }
+    }
+  } catch {}
+  return null;
+}
+
+async function puxarServicosAutomatico() {
+  document.getElementById("statusSync").textContent = "Puxando serviços do Supabase...";
+  const remotos = await buscarServicosDiretoDoBanco();
+  if (remotos.length > 0) {
+    est.servicos = remotos;
+    try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
+    if (autenticadoNestaSessao && typeof renderTudo === "function") renderTudo();
+    document.getElementById("statusSync").textContent = `Serviços puxados (${remotos.length})`;
+  } else {
+    document.getElementById("statusSync").textContent = "Sem serviços cadastrados no Supabase";
+  }
+}
+
+async function baixarSupabase() {
+  try {
+    const feitosLocais = Array.isArray(est.feitosHistorico) ? est.feitosHistorico : [];
+    let registrosDoEstado = [];
+    let clientesDoEstado = [];
+
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_estado?id=eq.principal&select=dados`, {
+      headers: headersSupa()
+    });
+    if (res.ok) {
+      const rows = await res.json();
+      if (Array.isArray(rows) && rows[0] && rows[0].dados) {
+        const base = estadoInicial();
+        const hoje = obterDataSistemaReal();
+        const rem = rows[0].dados;
+        registrosDoEstado = Array.isArray(rem.registros)
+          ? rem.registros.map(normalizarAgendamentoRemoto).filter(Boolean)
+          : [];
+        clientesDoEstado = deduplicarClientes(rem.clientes);
+
+        est = {
+          ...base,
+          ...rem,
+          anoAtual: hoje.ano,
+          clientes: clientesDoEstado.length ? clientesDoEstado : deduplicarClientes(est.clientes),
+          servicos: Array.isArray(rem.servicos) ? rem.servicos.map(normalizarServicoRemoto).filter(Boolean) : est.servicos,
+          feitosHistorico: feitosLocais,
+          credenciais: {
+            ...base.credenciais,
+            ...(est.credenciais || {}),
+            ...(rem.credenciais || {})
+          }
+        };
+      }
+    }
+
+    const [remotos, estRem, cliRem, agRem, diasRem] = await Promise.all([
+      buscarServicosDiretoDoBanco(),
+      buscarEstoqueDiretoDoBanco(),
+      buscarClientesDiretoDoBanco(),
+      buscarAgendamentosDiretoDoBanco(),
+      buscarDiasDiretoDoBanco()
+    ]);
+
+    if (remotos.length > 0) est.servicos = remotos;
+    if (estRem) est.estoque = estRem;
+    if (cliRem && cliRem.length > 0) {
+      est.clientes = deduplicarClientes(cliRem);
+    } else {
+      est.clientes = deduplicarClientes(est.clientes);
+    }
+
+    est.registros = mesclarAgendamentosSemDuplicar(registrosDoEstado, agRem || []);
+    if (diasRem) est.diasInfo = { ...(est.diasInfo || {}), ...diasRem };
+
+    try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
+    if (autenticadoNestaSessao && document.getElementById("formAg").classList.contains("oculto") && typeof renderTudo === "function") {
+      renderTudo();
+    }
+    const elSync = document.getElementById("statusSync");
+    if (elSync && (typeof tocandoMusica === "undefined" || !tocandoMusica)) {
+      elSync.textContent = `Sincronizado (${est.servicos.length} variações)`;
+    }
+  } catch {
+    const elSync = document.getElementById("statusSync");
+    if (elSync && (typeof tocandoMusica === "undefined" || !tocandoMusica)) {
+      elSync.textContent = "Modo local";
+    }
+  }
+}
+
+async function sincronizarAgora() {
+  await baixarSupabase();
+  await enviarSupabase();
+}
+
+function persistirTudo() {
+  est.clientes = deduplicarClientes(est.clientes);
+  est.registros = mesclarAgendamentosSemDuplicar(est.registros, []);
+  try {
+    localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
+  } catch {}
+  if (timerSyncBackground) clearTimeout(timerSyncBackground);
+  timerSyncBackground = setTimeout(() => {
+    enviarSupabase();
+  }, 250);
+}
