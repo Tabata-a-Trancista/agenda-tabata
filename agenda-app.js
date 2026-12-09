@@ -1,0 +1,937 @@
+function isoData(ano, mes0, dia) {
+  return `${ano}-${String(mes0 + 1).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
+}
+
+function ehFolgaDomingo(ano, mes0, dia) {
+  return false;
+}
+
+function hhmmParaMin(txt) {
+  const m = /^(\d{2}):(\d{2})$/.exec((txt || "").trim());
+  if (!m) return null;
+  const h = parseInt(m[1], 10), min = parseInt(m[2], 10);
+  if (h > 23 || min > 59) return null;
+  return h * 60 + min;
+}
+
+function minParaHhmm(total) {
+  const m = ((total % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+function mascaraHora(el, recalc) {
+  let d = el.value.replace(/\D/g, "").slice(0, 4);
+  if (d.length >= 2) {
+    const hh = Math.min(23, parseInt(d.slice(0, 2), 10));
+    d = String(hh).padStart(2, "0") + d.slice(2);
+  }
+  if (d.length === 4) {
+    const mm = Math.min(59, parseInt(d.slice(2, 4), 10));
+    d = d.slice(0, 2) + String(mm).padStart(2, "0");
+  }
+  el.value = d.length > 2 ? `${d.slice(0, 2)}:${d.slice(2)}` : d;
+  if (recalc) aoMudarSelecaoAgendamento();
+}
+
+function sanitizarCampoValorInteligente(el) {
+  sinalEditadoManual = true;
+  let v = el.value.replace(/[^0-9,]/g, "");
+  if (v !== el.value) el.value = v;
+}
+
+function lerValorInteligenteReais(el) {
+  const raw = (el.value || "").trim();
+  if (!raw) return null;
+  const partes = raw.split(",").filter(p => p.length > 0);
+  if (!partes.length) return 0;
+  if (partes.length === 1) {
+    const n = parseFloat(partes[0]);
+    return isNaN(n) ? 0 : Math.round(n * 100) / 100;
+  }
+  let total = 0;
+  for (const p of partes) {
+    const n = parseFloat(p);
+    if (!isNaN(n)) total += n;
+  }
+  return Math.round(total * 100) / 100;
+}
+
+function formatarMoedaBr(val) {
+  const n = Number(val) || 0;
+  return n.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function mascaraCpf(el) {
+  let d = el.value.replace(/\D/g, "").slice(0, 11);
+  let out = "";
+  for (let i = 0; i < d.length; i++) {
+    if (i === 3 || i === 6) out += ".";
+    if (i === 9) out += "-";
+    out += d[i];
+  }
+  el.value = out;
+}
+
+function mascaraTel(el) {
+  let d = el.value.replace(/\D/g, "").slice(0, 11);
+  if (!d.length) { el.value = ""; return; }
+  let out = `(${d.slice(0, Math.min(2, d.length))}`;
+  if (d.length > 2) out += `) ${d.slice(2, Math.min(7, d.length))}`;
+  if (d.length > 7) out += `-${d.slice(7)}`;
+  el.value = out;
+}
+
+function trocarAba(aba) {
+  document.querySelectorAll(".aba").forEach(s => s.classList.add("oculto"));
+  document.getElementById(`aba-${aba}`).classList.remove("oculto");
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("ativo"));
+  document.getElementById(`nav-${aba}`).classList.add("ativo");
+  renderTudo();
+}
+
+function setFiltroAgGenero(genero) {
+  filtroAgGeneroAtual = genero;
+  const bFem = document.getElementById("agFiltroFem");
+  const bMasc = document.getElementById("agFiltroMasc");
+  const bTodos = document.getElementById("agFiltroTodos");
+  if (bFem) bFem.className = genero === "Feminino" ? "btn btn-sm" : "btn btn-sec btn-sm";
+  if (bMasc) bMasc.className = genero === "Masculino" ? "btn btn-sm" : "btn btn-sec btn-sm";
+  if (bTodos) bTodos.className = genero === "Todos" ? "btn btn-sm" : "btn btn-sec btn-sm";
+  popularSelectsAg();
+  aoMudarSelecaoAgendamento();
+}
+
+function sincronizarControlesPorServico(srv) {
+  const selTam = document.getElementById("agTamanho");
+  const selCab = document.getElementById("agCabelo");
+  const selQtd = document.getElementById("agQtdPct");
+  const avisoEl = document.getElementById("avisoServicoAg");
+
+  if (!srv) {
+    if (avisoEl) avisoEl.classList.add("oculto");
+    return;
+  }
+
+  if (srv.tipoMedida === "variacao_unica") {
+    const rotuloUnico = (srv.variacao && srv.variacao !== "Sem Jumbo" && srv.variacao !== "Com Jumbo")
+      ? srv.variacao
+      : "Tamanho Único";
+    selTam.innerHTML = `<option value="Medio">${rotuloUnico}</option>`;
+    selTam.value = "Medio";
+    selTam.disabled = true;
+  } else {
+    const valorAtual = selTam.value || "Medio";
+    selTam.disabled = false;
+    selTam.innerHTML = `
+      <option value="Curto">Curto</option>
+      <option value="Medio">Médio</option>
+      <option value="Longo">Longo</option>
+    `;
+    selTam.value = ["Curto", "Medio", "Longo"].includes(valorAtual) ? valorAtual : "Medio";
+  }
+
+  const usaJumbo = servicoExigeJumbo(srv);
+  if (!usaJumbo) {
+    selCab.value = "-1";
+    selCab.disabled = true;
+    selQtd.value = "0";
+    selQtd.disabled = true;
+  } else {
+    selCab.disabled = false;
+    selQtd.disabled = false;
+    if (parseInt(selQtd.value || "0", 10) <= 0) {
+      selQtd.value = "1";
+    }
+  }
+
+  const partesAviso = [];
+  if (!usaJumbo) {
+    partesAviso.push("Modelo Sem Jumbo: seleção de Jumbo/Pacotes bloqueada automaticamente");
+  } else {
+    partesAviso.push(`Modelo ${srv.variacao || "Com Jumbo"}: selecione o cabelo e quantidade de pacotes`);
+  }
+  if (srv.limiteDivisoes) partesAviso.push(`Limite: ${srv.limiteDivisoes}`);
+  if (srv.observacao) partesAviso.push(srv.observacao);
+
+  if (avisoEl) {
+    if (partesAviso.length) {
+      avisoEl.textContent = partesAviso.join(" • ");
+      avisoEl.classList.remove("oculto");
+    } else {
+      avisoEl.textContent = "";
+      avisoEl.classList.add("oculto");
+    }
+  }
+}
+
+function calcularResumoAgendamentoAtual() {
+  const idxReal = parseInt(document.getElementById("agTranca").value || "-1", 10);
+  const srv = (idxReal >= 0 && est.servicos[idxReal]) ? est.servicos[idxReal] : null;
+  sincronizarControlesPorServico(srv);
+
+  const usaJumbo = servicoExigeJumbo(srv);
+  const tam = srv && srv.tipoMedida === "variacao_unica" ? "Medio" : document.getElementById("agTamanho").value;
+  const dif = document.getElementById("agDif").value;
+  const cabIdx = !usaJumbo ? -1 : parseInt(document.getElementById("agCabelo").value || "-1", 10);
+  const qtdPct = !usaJumbo ? 0 : parseInt(document.getElementById("agQtdPct").value || "0", 10);
+
+  let horasSel = tam === "Curto" ? 2 : (tam === "Longo" ? 6 : 4);
+  let precoBase = 0;
+
+  if (srv) {
+    if (tam === "Curto") {
+      horasSel = lerDuracaoHoras(srv.curtoHoras, srv.curtoMin, 2);
+      precoBase = Number(srv.precoCurto) || 0;
+    } else if (tam === "Longo") {
+      horasSel = lerDuracaoHoras(srv.longoHoras, srv.longoMin, 6);
+      precoBase = Number(srv.precoLongo) || 0;
+    } else {
+      horasSel = lerDuracaoHoras(srv.medioHoras, srv.medioMin, 4);
+      precoBase = Number(srv.precoMedio) || 0;
+    }
+  }
+
+  const dur = horasParaMinutos(horasSel);
+  const adicionalDif = dif === "Dificil" ? 20 : 0;
+  const precoJumbo = (cabIdx >= 0 && est.estoque[cabIdx] && qtdPct > 0)
+    ? (Number(est.estoque[cabIdx].precoUnitario) || 0) * qtdPct
+    : 0;
+
+  const valorTotal = precoBase + adicionalDif + precoJumbo;
+  const sinal50 = Math.round(valorTotal * 0.5 * 100) / 100;
+
+  return { srv, usaJumbo, tam, dif, horasSel, dur, precoBase, adicionalDif, precoJumbo, valorTotal, sinal50 };
+}
+
+function aoMudarSelecaoAgendamento() {
+  const info = calcularResumoAgendamentoAtual();
+  const ini = hhmmParaMin(document.getElementById("agHoraIni").value);
+  if (!terminoEditadoManual && ini !== null) {
+    document.getElementById("agHoraFim").value = minParaHhmm(ini + info.dur);
+  }
+
+  const lblRes = document.getElementById("resumoCalculoAg");
+  if (lblRes) {
+    lblRes.textContent = `${formatarHoras(info.horasSel)} • Total: R$ ${formatarMoedaBr(info.valorTotal)} • 50%: R$ ${formatarMoedaBr(info.sinal50)}`;
+  }
+
+  const inputSinal = document.getElementById("agSinalPago");
+  if (inputSinal && !sinalEditadoManual) {
+    inputSinal.value = String(info.sinal50).replace(".", ",");
+  }
+}
+
+function aplicarSinal50TotalAutomatico() {
+  sinalEditadoManual = false;
+  const info = calcularResumoAgendamentoAtual();
+  document.getElementById("agSinalPago").value = String(info.sinal50).replace(".", ",");
+  aoMudarSelecaoAgendamento();
+}
+
+function aoEditarTerminoManual(el) {
+  terminoEditadoManual = true;
+  let d = el.value.replace(/\D/g, "").slice(0, 4);
+  if (d.length >= 2) {
+    const hh = Math.min(23, parseInt(d.slice(0, 2), 10));
+    d = String(hh).padStart(2, "0") + d.slice(2);
+  }
+  if (d.length === 4) {
+    const mm = Math.min(59, parseInt(d.slice(2, 4), 10));
+    d = d.slice(0, 2) + String(mm).padStart(2, "0");
+  }
+  el.value = d.length > 2 ? `${d.slice(0, 2)}:${d.slice(2)}` : d;
+}
+
+function abrirFormNovoAg() {
+  const dataIso = isoData(est.anoAtual, est.mesSelecionado, est.diaSelecionado);
+  const dInfo = est.diasInfo[dataIso] || { fechado: false, obs: "" };
+  if (ehDiaPassadoNoMes(est.anoAtual, est.mesSelecionado, est.diaSelecionado)) {
+    alert("Este dia já passou e está fechado automaticamente para novos agendamentos.");
+    return;
+  }
+  if (ehFolgaDomingo(est.anoAtual, est.mesSelecionado, est.diaSelecionado)) {
+    alert("Domingo é folga.");
+    return;
+  }
+  if (dInfo.fechado) {
+    if (!confirm("Este dia está marcado como fechado. Deseja reabrir para agendar agora?")) return;
+    est.diasInfo[dataIso] = { ...dInfo, fechado: false };
+    persistirTudo();
+    renderTudo();
+  }
+  idxEdicaoAg = -1;
+  terminoEditadoManual = false;
+  sinalEditadoManual = false;
+  document.getElementById("tituloFormAg").textContent = "Novo Agendamento";
+  setFiltroAgGenero(filtroAgGeneroAtual || "Feminino");
+  document.getElementById("agHoraIni").value = "09:00";
+  document.getElementById("agTamanho").value = "Medio";
+  document.getElementById("agDif").value = "Medio";
+  document.getElementById("agQtdPct").value = "1";
+  document.getElementById("agObsItem").value = "";
+  aoMudarSelecaoAgendamento();
+  document.getElementById("formAg").classList.remove("oculto");
+}
+
+function fecharFormAg() {
+  idxEdicaoAg = -1;
+  terminoEditadoManual = false;
+  sinalEditadoManual = false;
+  document.getElementById("formAg").classList.add("oculto");
+}
+
+function popularSelectsAg(indiceAlvo = -1) {
+  const selSrv = document.getElementById("agTranca");
+  const filtrados = est.servicos
+    .map((s, i) => ({ s, i }))
+    .filter(({ s }) => filtroAgGeneroAtual === "Todos" || (s.categoria || "Feminino") === filtroAgGeneroAtual);
+
+  selSrv.innerHTML = filtrados.length
+    ? filtrados.map(({ s, i }) => {
+        const rotuloTamPreco = `${formatarHoras(s.medioHoras)} • R$ ${formatarMoedaBr(s.precoMedio)}`;
+        return `<option value="${i}">${s.nome} — ${s.variacao || "Padrão"} (${s.categoria} • ${rotuloTamPreco})</option>`;
+      }).join("")
+    : `<option value="-1">Nenhum serviço em ${filtroAgGeneroAtual}</option>`;
+
+  if (indiceAlvo >= 0 && filtrados.some(({ i }) => i === indiceAlvo)) {
+    selSrv.value = String(indiceAlvo);
+  } else if (filtrados.length > 0) {
+    selSrv.value = String(filtrados[0].i);
+  } else {
+    selSrv.value = "-1";
+  }
+
+  est.clientes = deduplicarClientes(est.clientes);
+  const selCli = document.getElementById("agCliente");
+  selCli.innerHTML = est.clientes.map((c, i) => `<option value="${i}">${c.nome}</option>`).join("");
+
+  const selCab = document.getElementById("agCabelo");
+  selCab.innerHTML = `<option value="-1">Sem cabelo</option>` +
+    est.estoque.map((item, i) => `<option value="${i}">${item.nome} (R$ ${item.precoUnitario})</option>`).join("");
+}
+
+function confirmarAgendamento() {
+  const hIniStr = document.getElementById("agHoraIni").value;
+  const ini = hhmmParaMin(hIniStr);
+  if (ini === null) {
+    alert("Informe a hora inicial válida (HH:MM).");
+    return;
+  }
+
+  const info = calcularResumoAgendamentoAtual();
+  let dur = info.dur;
+  const fimInformado = hhmmParaMin(document.getElementById("agHoraFim").value);
+  let fim = ini + dur;
+  if (fimInformado !== null) {
+    fim = fimInformado;
+    if (fimInformado > ini) {
+      dur = fimInformado - ini;
+    } else if (fimInformado < ini) {
+      dur = (fimInformado + 1440) - ini;
+    }
+  }
+
+  const dataAg = isoData(est.anoAtual, est.mesSelecionado, est.diaSelecionado);
+  const horaIniFmt = minParaHhmm(ini);
+  const conflitoMesmoHorario = est.registros.some((r, idx) => {
+    if (idx === idxEdicaoAg || r.concluido) return false;
+    return r.data === dataAg && r.horaInicio === horaIniFmt;
+  });
+  if (conflitoMesmoHorario) {
+    alert("Já existe um agendamento nesse mesmo dia e horário.");
+    return;
+  }
+
+  const cli = est.clientes[parseInt(document.getElementById("agCliente").value || "0", 10)];
+  const cabIdx = !info.usaJumbo ? -1 : parseInt(document.getElementById("agCabelo").value || "-1", 10);
+  const qtdPct = !info.usaJumbo ? 0 : parseInt(document.getElementById("agQtdPct").value || "0", 10);
+  const lidoCampo = lerValorInteligenteReais(document.getElementById("agSinalPago"));
+  const sinalPagoVal = lidoCampo === null ? info.sinal50 : lidoCampo;
+  const obsItemVal = (document.getElementById("agObsItem").value || "").trim();
+
+  const descTam = info.srv && info.srv.tipoMedida === "variacao_unica"
+    ? (info.srv.variacao || "Único")
+    : `${info.tam}${info.srv && info.srv.variacao ? ` • ${info.srv.variacao}` : ""}`;
+
+  const reg = {
+    data: dataAg,
+    horaInicio: horaIniFmt,
+    horaTermino: minParaHhmm(fim),
+    duracaoMin: dur,
+    folgaMin: 60,
+    bloqueioDia: false,
+    concluido: false,
+    servico: `${info.srv ? info.srv.nome : "Trança"} (${descTam})`,
+    cliente: cli ? cli.nome : "Cliente",
+    cabeloInfo: (cabIdx >= 0 && est.estoque[cabIdx] && qtdPct > 0) ? `${est.estoque[cabIdx].nome} (${qtdPct} pct)` : "",
+    observacaoItem: obsItemVal,
+    dificuldadeCabelo: info.dif,
+    valorTotal: info.valorTotal,
+    valorSinalPago: sinalPagoVal,
+    sinalPago: sinalPagoVal > 0,
+    origem: "MOBILE_WEB"
+  };
+
+  if (idxEdicaoAg >= 0 && est.registros[idxEdicaoAg]) {
+    est.registros[idxEdicaoAg] = { ...est.registros[idxEdicaoAg], ...reg };
+  } else {
+    est.registros.push(reg);
+  }
+
+  fecharFormAg();
+  renderTudo();
+  persistirTudo();
+}
+
+function editarAg(idx) {
+  const r = est.registros[idx];
+  if (!r) return;
+  idxEdicaoAg = idx;
+  terminoEditadoManual = true;
+  sinalEditadoManual = true;
+  document.getElementById("tituloFormAg").textContent = "Editar Agendamento";
+  setFiltroAgGenero(filtroAgGeneroAtual || "Feminino");
+  document.getElementById("agHoraIni").value = r.horaInicio;
+  document.getElementById("agHoraFim").value = r.horaTermino || "";
+  document.getElementById("agDif").value = r.dificuldadeCabelo || "Medio";
+  document.getElementById("agObsItem").value = r.observacaoItem || "";
+  const sinalAtual = r.valorSinalPago || (r.sinalPago ? Math.round((r.valorTotal || 0) * 0.5) : 0);
+  document.getElementById("agSinalPago").value = String(sinalAtual).replace(".", ",");
+  const posCli = est.clientes.findIndex(c => normTxt(c.nome) === normTxt(r.cliente));
+  if (posCli >= 0) document.getElementById("agCliente").value = String(posCli);
+  aoMudarSelecaoAgendamento();
+  document.getElementById("formAg").classList.remove("oculto");
+}
+
+function concluirAg(idx) {
+  const item = est.registros[idx];
+  if (!item) return;
+  if (!Array.isArray(est.feitosHistorico)) est.feitosHistorico = [];
+  est.feitosHistorico.unshift({
+    ...item,
+    concluido: true,
+    concluidoEm: new Date().toLocaleString("pt-BR")
+  });
+  est.registros.splice(idx, 1);
+  renderTudo();
+  try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
+}
+
+function excluirHistoricoFeito(idx) {
+  if (!Array.isArray(est.feitosHistorico) || !est.feitosHistorico[idx]) return;
+  est.feitosHistorico.splice(idx, 1);
+  renderTudo();
+  try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
+}
+
+function limparHistoricoFeitos() {
+  if (!Array.isArray(est.feitosHistorico) || !est.feitosHistorico.length) return;
+  if (!confirm("Excluir todo o histórico de cabelos feitos?")) return;
+  est.feitosHistorico = [];
+  renderTudo();
+  try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
+}
+
+async function removerAgendamentoNoSupabase(item) {
+  if (!item) return;
+  try {
+    if (item.id !== undefined && item.id !== null && !isNaN(Number(item.id))) {
+      await fetch(`${SUPABASE_URL}/rest/v1/agenda_agendamentos?id=eq.${encodeURIComponent(Number(item.id))}`, {
+        method: "DELETE",
+        headers: headersSupa()
+      });
+    } else if (item.data && item.cliente) {
+      await fetch(`${SUPABASE_URL}/rest/v1/agenda_agendamentos?data=eq.${encodeURIComponent(item.data)}&hora_inicio=eq.${encodeURIComponent(item.horaInicio || "")}`, {
+        method: "DELETE",
+        headers: headersSupa()
+      });
+    }
+  } catch {}
+}
+
+function excluirAg(idx) {
+  if (!confirm("Remover agendamento?")) return;
+  const removido = est.registros[idx];
+  est.registros.splice(idx, 1);
+  renderTudo();
+  persistirTudo();
+  removerAgendamentoNoSupabase(removido);
+}
+
+function alternarFecharDia() {
+  if (ehFolgaDomingo(est.anoAtual, est.mesSelecionado, est.diaSelecionado)) return;
+  if (ehDiaPassadoNoMes(est.anoAtual, est.mesSelecionado, est.diaSelecionado)) {
+    alert("Dias anteriores ao dia atual do mês já ficam fechados automaticamente.");
+    return;
+  }
+  const dIso = isoData(est.anoAtual, est.mesSelecionado, est.diaSelecionado);
+  const atual = est.diasInfo[dIso] || { fechado: false, obs: "" };
+  est.diasInfo[dIso] = { ...atual, fechado: !atual.fechado };
+  renderTudo();
+  persistirTudo();
+}
+
+function salvarObsDia() {
+  const dIso = isoData(est.anoAtual, est.mesSelecionado, est.diaSelecionado);
+  const atual = est.diasInfo[dIso] || { fechado: false, obs: "" };
+  est.diasInfo[dIso] = { ...atual, obs: document.getElementById("agObs").value };
+  persistirTudo();
+  alert("Observação geral do dia salva!");
+}
+
+function limparFormCliente() {
+  document.getElementById("cliIdxEdicao").value = "-1";
+  ["cliNome", "cliCpf", "cliTel", "cliEnd", "cliPref"].forEach(id => document.getElementById(id).value = "");
+  document.getElementById("btnSalvarCli").textContent = "Adicionar";
+}
+
+function salvarCliente() {
+  const nome = document.getElementById("cliNome").value.trim();
+  if (!nome) { alert("Informe o nome."); return; }
+  const item = {
+    nome,
+    cpf: document.getElementById("cliCpf").value.trim(),
+    telefone: document.getElementById("cliTel").value.trim(),
+    endereco: document.getElementById("cliEnd").value.trim(),
+    preferencia: document.getElementById("cliPref").value.trim()
+  };
+  const idx = parseInt(document.getElementById("cliIdxEdicao").value, 10);
+  if (idx >= 0 && est.clientes[idx]) {
+    est.clientes[idx] = item;
+  } else {
+    const cpfNovo = soDigitos(item.cpf);
+    const existenteIdx = est.clientes.findIndex(c => {
+      const cpfExist = soDigitos(c.cpf);
+      if (cpfNovo && cpfExist) return cpfNovo === cpfExist;
+      return normTxt(c.nome) === normTxt(nome);
+    });
+    if (existenteIdx >= 0) {
+      est.clientes[existenteIdx] = { ...est.clientes[existenteIdx], ...item };
+    } else {
+      est.clientes.push(item);
+    }
+  }
+  est.clientes = deduplicarClientes(est.clientes);
+  limparFormCliente();
+  renderTudo();
+  persistirTudo();
+}
+
+function editarCliente(idx) {
+  const c = est.clientes[idx];
+  if (!c) return;
+  document.getElementById("cliIdxEdicao").value = String(idx);
+  document.getElementById("cliNome").value = c.nome;
+  document.getElementById("cliCpf").value = c.cpf || "";
+  document.getElementById("cliTel").value = c.telefone || "";
+  document.getElementById("cliEnd").value = c.endereco || "";
+  document.getElementById("cliPref").value = c.preferencia || "";
+  document.getElementById("btnSalvarCli").textContent = "Salvar Edição";
+}
+
+async function removerClienteNoSupabase(cliente) {
+  if (!cliente?.nome) return;
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/agenda_clientes?nome=eq.${encodeURIComponent(cliente.nome)}`, {
+      method: "DELETE",
+      headers: headersSupa()
+    });
+  } catch {}
+}
+
+function excluirCliente(idx) {
+  if (!confirm("Excluir cliente?")) return;
+  const removido = est.clientes[idx];
+  est.clientes.splice(idx, 1);
+  est.clientes = deduplicarClientes(est.clientes);
+  renderTudo();
+  persistirTudo();
+  removerClienteNoSupabase(removido);
+}
+
+function setFiltroSrv(cat) {
+  filtroSrvAtual = cat;
+  document.getElementById("filtroTodos").className = cat === "Todos" ? "btn btn-sm" : "btn btn-sec btn-sm";
+  document.getElementById("filtroFem").className = cat === "Feminino" ? "btn btn-sm" : "btn btn-sec btn-sm";
+  document.getElementById("filtroMasc").className = cat === "Masculino" ? "btn btn-sm" : "btn btn-sec btn-sm";
+  renderTudo();
+}
+
+function limparFormServico() {
+  document.getElementById("srvIdxEdicao").value = "-1";
+  ["srvNome", "srvVariacao", "srvLimiteDiv", "srvCurtoHoras", "srvMedioHoras", "srvLongoHoras", "srvPrecoC", "srvPrecoM", "srvPrecoL", "srvObs"].forEach(id => {
+    document.getElementById(id).value = "";
+  });
+  document.getElementById("srvCat").value = "Feminino";
+  document.getElementById("srvTipoMedida").value = "tamanho";
+  document.getElementById("btnSalvarSrv").textContent = "Salvar & Sincronizar";
+}
+
+function salvarServico() {
+  const nome = document.getElementById("srvNome").value.trim();
+  if (!nome) { alert("Informe o nome do serviço."); return; }
+  const categoria = document.getElementById("srvCat").value;
+  if (categoria === "Masculino" && SERVICOS_BLOQUEADOS_MASCULINO.has(normTxt(nome))) {
+    alert("Este serviço não está disponível no masculino.");
+    return;
+  }
+  if (normTxt(nome) === "french curl" && categoria !== "Feminino") {
+    alert("French Curl é exclusivo para o feminino.");
+    return;
+  }
+
+  const curtoHoras = lerDuracaoHoras(document.getElementById("srvCurtoHoras").value, null, 2);
+  const medioHoras = lerDuracaoHoras(document.getElementById("srvMedioHoras").value, null, curtoHoras);
+  const longoHoras = lerDuracaoHoras(document.getElementById("srvLongoHoras").value, null, medioHoras);
+
+  const variacao = normalizarVariacaoNome(document.getElementById("srvVariacao").value || "Sem Jumbo", nome);
+  const tipoMedida = document.getElementById("srvTipoMedida").value || "tamanho";
+  const limiteDivisoes = document.getElementById("srvLimiteDiv").value.trim();
+  const observacao = document.getElementById("srvObs").value.trim();
+
+  const item = normalizarServicoRemoto({
+    nome,
+    categoria,
+    variacao,
+    tipo_medida: tipoMedida,
+    curtoHoras,
+    medioHoras,
+    longoHoras,
+    precoCurto: lerNumero(document.getElementById("srvPrecoC").value, 0),
+    precoMedio: lerNumero(document.getElementById("srvPrecoM").value, 0),
+    precoLongo: lerNumero(document.getElementById("srvPrecoL").value, 0),
+    permite_jumbo: !(normTxt(variacao).includes("sem jumbo") || normTxt(variacao).includes("sem adicional")),
+    limite_divisoes: limiteDivisoes,
+    observacao,
+    ativo: true
+  });
+
+  if (!item) return;
+
+  const idx = parseInt(document.getElementById("srvIdxEdicao").value, 10);
+  if (idx >= 0 && est.servicos[idx]) est.servicos[idx] = item;
+  else est.servicos.push(item);
+  limparFormServico();
+  renderTudo();
+  persistirTudo();
+}
+
+function editarServico(idx) {
+  const s = est.servicos[idx];
+  if (!s) return;
+  document.getElementById("srvIdxEdicao").value = String(idx);
+  document.getElementById("srvNome").value = s.nome;
+  document.getElementById("srvCat").value = s.categoria || "Feminino";
+  document.getElementById("srvVariacao").value = s.variacao || "Sem Jumbo";
+  document.getElementById("srvTipoMedida").value = s.tipoMedida || "tamanho";
+  document.getElementById("srvLimiteDiv").value = s.limiteDivisoes || "";
+  document.getElementById("srvCurtoHoras").value = String(s.curtoHoras ?? "");
+  document.getElementById("srvMedioHoras").value = String(s.medioHoras ?? "");
+  document.getElementById("srvLongoHoras").value = String(s.longoHoras ?? "");
+  document.getElementById("srvPrecoC").value = String(s.precoCurto ?? "");
+  document.getElementById("srvPrecoM").value = String(s.precoMedio ?? "");
+  document.getElementById("srvPrecoL").value = String(s.precoLongo ?? "");
+  document.getElementById("srvObs").value = s.observacao || "";
+  document.getElementById("btnSalvarSrv").textContent = "Salvar Edição";
+}
+
+async function removerServicoNoSupabase(srv) {
+  if (!srv?.nome) return;
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/agenda_servicos?nome=eq.${encodeURIComponent(srv.nome)}&categoria=eq.${encodeURIComponent(srv.categoria || "Feminino")}&variacao=eq.${encodeURIComponent(srv.variacao || "Sem Jumbo")}`, {
+      method: "DELETE",
+      headers: headersSupa()
+    });
+  } catch {}
+}
+
+function excluirServico(idx) {
+  if (!confirm("Remover serviço?")) return;
+  const removido = est.servicos[idx];
+  est.servicos.splice(idx, 1);
+  renderTudo();
+  persistirTudo();
+  removerServicoNoSupabase(removido);
+}
+
+function limparFormEstoque() {
+  document.getElementById("estIdxEdicao").value = "-1";
+  ["estTipo", "estCor", "estTam"].forEach(id => document.getElementById(id).value = "");
+  document.getElementById("estQtd").value = "1";
+  document.getElementById("estPreco").value = "22";
+  document.getElementById("btnSalvarEst").textContent = "Adicionar";
+}
+
+function salvarEstoque() {
+  const tipo = document.getElementById("estTipo").value.trim();
+  if (!tipo) { alert("Informe o tipo do cabelo."); return; }
+  const cor = document.getElementById("estCor").value.trim();
+  const tam = document.getElementById("estTam").value.trim();
+  const nome = [tipo, cor, tam].filter(Boolean).join(" ");
+  const item = {
+    nome,
+    quantidade: Math.max(0, parseInt(document.getElementById("estQtd").value || "0", 10)),
+    precoUnitario: Math.max(0, parseInt(document.getElementById("estPreco").value || "0", 10))
+  };
+  const idx = parseInt(document.getElementById("estIdxEdicao").value, 10);
+  if (idx >= 0 && est.estoque[idx]) est.estoque[idx] = item;
+  else est.estoque.push(item);
+  limparFormEstoque();
+  renderTudo();
+  persistirTudo();
+}
+
+function editarEstoque(idx) {
+  const it = est.estoque[idx];
+  if (!it) return;
+  const partes = it.nome.split(" ");
+  document.getElementById("estIdxEdicao").value = String(idx);
+  document.getElementById("estTipo").value = partes[0] || it.nome;
+  document.getElementById("estCor").value = partes[1] || "";
+  document.getElementById("estTam").value = partes[2] || "";
+  document.getElementById("estQtd").value = it.quantidade;
+  document.getElementById("estPreco").value = it.precoUnitario;
+  document.getElementById("btnSalvarEst").textContent = "Salvar Edição";
+}
+
+async function removerEstoqueNoSupabase(item) {
+  if (!item?.nome) return;
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/agenda_estoque?nome=eq.${encodeURIComponent(item.nome)}`, {
+      method: "DELETE",
+      headers: headersSupa()
+    });
+  } catch {}
+}
+
+function excluirEstoque(idx) {
+  if (!confirm("Excluir item do estoque?")) return;
+  const removido = est.estoque[idx];
+  est.estoque.splice(idx, 1);
+  renderTudo();
+  persistirTudo();
+  removerEstoqueNoSupabase(removido);
+}
+
+function calcularSaldoCaixa() {
+  const ativos = est.registros.reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
+  const feitos = (est.feitosHistorico || []).reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
+  return ativos + feitos + (Number(est.ajusteCaixa) || 0);
+}
+
+function movimentarCaixa(sinal) {
+  const val = parseInt(document.getElementById("caixaMovValor").value || "0", 10);
+  if (!val || val <= 0) { alert("Informe um valor maior que zero."); return; }
+  est.ajusteCaixa = (Number(est.ajusteCaixa) || 0) + (sinal * val);
+  document.getElementById("caixaMovValor").value = "";
+  document.getElementById("caixaMovDesc").value = "";
+  renderTudo();
+  persistirTudo();
+}
+
+function definirSaldoCaixa() {
+  const alvo = parseInt(document.getElementById("caixaDefinirValor").value || "0", 10);
+  const ativos = est.registros.reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
+  const feitos = (est.feitosHistorico || []).reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
+  est.ajusteCaixa = alvo - (ativos + feitos);
+  renderTudo();
+  persistirTudo();
+}
+
+function encerrarZerarCaixa() {
+  if (!confirm("Encerrar e zerar o saldo do caixa atual?")) return;
+  const ativos = est.registros.reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
+  const feitos = (est.feitosHistorico || []).reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
+  est.ajusteCaixa = -(ativos + feitos);
+  renderTudo();
+  persistirTudo();
+}
+
+function copiarBackup() {
+  navigator.clipboard?.writeText(JSON.stringify(est, null, 2));
+  alert("JSON copiado!");
+}
+
+function selecionarMesDia(mesIdx, diaNum) {
+  est.mesSelecionado = mesIdx;
+  est.diaSelecionado = diaNum;
+  fecharFormAg();
+  renderTudo();
+  persistirTudo();
+}
+
+function renderTudo() {
+  const hojeReal = obterDataSistemaReal();
+  est.anoAtual = hojeReal.ano;
+  est.clientes = deduplicarClientes(est.clientes);
+  est.registros = mesclarAgendamentosSemDuplicar(est.registros, []);
+
+  document.getElementById("anoCalendarioBadge").textContent = String(est.anoAtual);
+  document.getElementById("nomeMesExtenso").textContent = MESES_EXTENSO[est.mesSelecionado] || "Dezembro";
+  document.getElementById("credNovoUser").value = est.credenciais.usuario || "Tábata";
+
+  document.getElementById("gridMeses").innerHTML = MESES_CURTOS.map((m, i) =>
+    `<button type="button" class="btn-mes ${i === est.mesSelecionado ? "ativo" : ""}" onclick="selecionarMesDia(${i}, 1)">${m}</button>`
+  ).join("");
+
+  const primeiroSem = new Date(est.anoAtual, est.mesSelecionado, 1).getDay();
+  const totalDias = new Date(est.anoAtual, est.mesSelecionado + 1, 0).getDate();
+  est.diaSelecionado = Math.min(Math.max(1, est.diaSelecionado), totalDias);
+
+  let htmlDias = SEMANA.map((d, i) => `<div class="dia-sem ${i === 0 ? "dom" : ""}">${d}</div>`).join("");
+  for (let i = 0; i < primeiroSem; i++) htmlDias += `<div class="btn-dia vazio"></div>`;
+
+  for (let d = 1; d <= totalDias; d++) {
+    const dIso = isoData(est.anoAtual, est.mesSelecionado, d);
+    const info = est.diasInfo[dIso] || { fechado: false, obs: "" };
+    const diaPassado = ehDiaPassadoNoMes(est.anoAtual, est.mesSelecionado, d);
+    const bloq = ehFolgaDomingo(est.anoAtual, est.mesSelecionado, d) || Boolean(info.fechado) || diaPassado;
+    const ags = est.registros.filter(r => r.data === dIso && !r.concluido);
+    const rotuloBloq = diaPassado ? "Encerrado" : "Folga";
+    const tag = bloq ? `<span class="dia-tag">${rotuloBloq}</span>` : (ags.length ? `<span class="dia-tag">${ags[0].horaInicio}</span>` : "");
+    htmlDias += `<button type="button" class="btn-dia ${d === est.diaSelecionado ? "sel" : ""} ${bloq ? "folga" : ""}" onclick="selecionarMesDia(${est.mesSelecionado}, ${d})">
+      <span class="dia-num">${d}</span>${tag}
+    </button>`;
+  }
+  document.getElementById("gridDias").innerHTML = htmlDias;
+
+  const dSelIso = isoData(est.anoAtual, est.mesSelecionado, est.diaSelecionado);
+  const semSel = new Date(est.anoAtual, est.mesSelecionado, est.diaSelecionado).getDay();
+  const infoSel = est.diasInfo[dSelIso] || { fechado: false, obs: "" };
+  const domSel = ehFolgaDomingo(est.anoAtual, est.mesSelecionado, est.diaSelecionado);
+  const diaPassadoSel = ehDiaPassadoNoMes(est.anoAtual, est.mesSelecionado, est.diaSelecionado);
+
+  document.getElementById("tituloDia").textContent = `${SEMANA[semSel]}, ${String(est.diaSelecionado).padStart(2, "0")}/${String(est.mesSelecionado + 1).padStart(2, "0")}/${est.anoAtual}`;
+  document.getElementById("agObs").value = infoSel.obs || "";
+
+  const btnFechar = document.getElementById("btnFecharDia");
+  const btnNovo = document.getElementById("btnNovoAg");
+  btnFechar.disabled = domSel || diaPassadoSel;
+  btnFechar.textContent = domSel ? "Domingo" : (diaPassadoSel ? "Dia Passado" : (infoSel.fechado ? "Reabrir Dia" : "Fechar Dia"));
+  btnNovo.disabled = domSel || diaPassadoSel;
+
+  const agsDia = est.registros
+    .map((r, idx) => ({ ...r, _idx: idx }))
+    .filter(r => r.data === dSelIso && !r.concluido);
+
+  document.getElementById("listaAgDia").innerHTML = agsDia.length ? agsDia.map(r => {
+    const sinal = r.valorSinalPago ?? (r.sinalPago ? Math.round((r.valorTotal || 0) * 0.5) : 0);
+    const linhaCabelo = r.cabeloInfo ? `Cabelo: ${r.cabeloInfo}` : "Sem cabelo";
+    const obsEspecificaHtml = r.observacaoItem
+      ? `<div class="obs-cabelo-box"><strong>Obs. deste cabelo:</strong> ${r.observacaoItem}</div>`
+      : "";
+    return `
+      <div class="card-item">
+        <div class="card-topo">
+          <div class="card-tit">${r.horaInicio}–${r.horaTermino || ""} • ${r.cliente}</div>
+          <div class="card-tit" style="color:var(--ouro-brilho);">R$ ${formatarMoedaBr(r.valorTotal)}</div>
+        </div>
+        <div class="card-sub">${r.servico} • Sinal Pago: R$ ${formatarMoedaBr(sinal)} • Dif: ${r.dificuldadeCabelo || "Medio"}</div>
+        <div class="card-sub">${linhaCabelo}</div>
+        ${obsEspecificaHtml}
+        <div class="card-acoes">
+          <button type="button" class="btn btn-ok btn-sm" onclick="concluirAg(${r._idx})">Concluir</button>
+          <button type="button" class="btn btn-sec btn-sm" onclick="editarAg(${r._idx})">Editar</button>
+          <button type="button" class="btn btn-del btn-sm" onclick="excluirAg(${r._idx})">Remover</button>
+        </div>
+      </div>
+    `;
+  }).join("") : `<div class="card-sub">Nenhum agendamento para este dia.</div>`;
+
+  const todosRegistrosFinanceiros = [...est.registros, ...(est.feitosHistorico || [])];
+  const prefixoMes = `${est.anoAtual}-${String(est.mesSelecionado + 1).padStart(2, "0")}`;
+  const fatMes = todosRegistrosFinanceiros.filter(r => r.data.startsWith(prefixoMes)).reduce((a, b) => a + (Number(b.valorTotal) || 0), 0);
+  const minOcup = agsDia.reduce((a, b) => a + (Number(b.duracaoMin) || 120) + (Number(b.folgaMin) || 60), 0);
+  document.getElementById("resFatMes").textContent = `R$ ${formatarMoedaBr(fatMes)}`;
+  document.getElementById("resQtdDia").textContent = String(agsDia.length);
+  document.getElementById("resHorasLivres").textContent = `${Math.max(0, Math.floor((600 - minOcup) / 60))}h`;
+
+  const listaFeitosEl = document.getElementById("listaFeitos");
+  if (listaFeitosEl) {
+    const feitosArr = Array.isArray(est.feitosHistorico) ? est.feitosHistorico : [];
+    listaFeitosEl.innerHTML = feitosArr.length ? feitosArr.map((r, i) => {
+      const sinal = r.valorSinalPago ?? (r.sinalPago ? Math.round((r.valorTotal || 0) * 0.5) : 0);
+      const obsFeitoHtml = r.observacaoItem
+        ? `<div class="obs-cabelo-box"><strong>Obs. deste cabelo:</strong> ${r.observacaoItem}</div>`
+        : "";
+      return `
+        <div class="card-item feito">
+          <div class="card-topo">
+            <div class="card-tit">${r.data} • ${r.horaInicio}–${r.horaTermino || ""} • ${r.cliente}</div>
+            <div class="card-tit" style="color:var(--ouro-brilho);">R$ ${formatarMoedaBr(r.valorTotal)}</div>
+          </div>
+          <div class="card-sub">${r.servico} • Sinal: R$ ${formatarMoedaBr(sinal)} • Pago integralmente</div>
+          <div class="card-sub">${r.cabeloInfo ? `Cabelo: ${r.cabeloInfo}` : "Sem cabelo"}${r.concluidoEm ? ` • Feito em ${r.concluidoEm}` : ""}</div>
+          ${obsFeitoHtml}
+          <div class="card-acoes">
+            <button type="button" class="btn btn-del btn-sm" onclick="excluirHistoricoFeito(${i})">Excluir do Histórico</button>
+          </div>
+        </div>
+      `;
+    }).join("") : `<div class="card-sub">Nenhum cabelo feito no histórico.</div>`;
+  }
+
+  document.getElementById("listaClientes").innerHTML = est.clientes.map((c, i) => `
+    <div class="card-item">
+      <div class="card-tit">${c.nome}</div>
+      <div class="card-sub">CPF: ${c.cpf || "---"} • Tel: ${c.telefone || "---"}</div>
+      <div class="card-sub">End: ${c.endereco || "---"} • Pref: ${c.preferencia || "---"}</div>
+      <div class="card-acoes">
+        <button type="button" class="btn btn-sec btn-sm" onclick="editarCliente(${i})">Editar</button>
+        <button type="button" class="btn btn-del btn-sm" onclick="excluirCliente(${i})">Remover</button>
+      </div>
+    </div>
+  `).join("");
+
+  const servicosFiltrados = est.servicos
+    .map((s, idx) => ({ ...s, _idx: idx }))
+    .filter(s => {
+      const cat = s.categoria || "Feminino";
+      if (cat === "Masculino" && SERVICOS_BLOQUEADOS_MASCULINO.has(normTxt(s.nome))) return false;
+      if (normTxt(s.nome) === "french curl" && cat !== "Feminino") return false;
+      return filtroSrvAtual === "Todos" || cat === filtroSrvAtual;
+    });
+
+  document.getElementById("listaServicos").innerHTML = servicosFiltrados.length ? servicosFiltrados.map(s => {
+    const detalheValores = s.tipoMedida === "variacao_unica"
+      ? `${s.variacao || "Único"}: ${formatarHoras(s.medioHoras)} • R$ ${formatarMoedaBr(s.precoMedio)}`
+      : `Curto: ${formatarHoras(s.curtoHoras)} (R$ ${formatarMoedaBr(s.precoCurto)}) • Médio: ${formatarHoras(s.medioHoras)} (R$ ${formatarMoedaBr(s.precoMedio)}) • Longo: ${formatarHoras(s.longoHoras)} (R$ ${formatarMoedaBr(s.precoLongo)})`;
+
+    const obsExtra = [s.limiteDivisoes, s.observacao].filter(Boolean).join(" • ");
+
+    return `
+      <div class="card-item">
+        <div class="card-topo">
+          <div class="card-tit">${s.nome} • <span style="color:var(--ouro-brilho);">${s.variacao || "Sem Jumbo"}</span></div>
+          <span class="badge-ouro">${s.categoria || "Feminino"}</span>
+        </div>
+        <div class="card-sub">${detalheValores}</div>
+        ${obsExtra ? `<div class="aviso-obs">${obsExtra}</div>` : ""}
+        <div class="card-acoes">
+          <button type="button" class="btn btn-sec btn-sm" onclick="editarServico(${s._idx})">Editar</button>
+          <button type="button" class="btn btn-del btn-sm" onclick="excluirServico(${s._idx})">Remover</button>
+        </div>
+      </div>
+    `;
+  }).join("") : `<div class="card-sub">Nenhum serviço encontrado no Supabase para este filtro.</div>`;
+
+  document.getElementById("listaEstoque").innerHTML = est.estoque.map((it, i) => `
+    <div class="card-item">
+      <div class="card-topo">
+        <div class="card-tit">${it.nome}</div>
+        <div class="card-tit" style="color:var(--ouro-brilho);">${it.quantidade} pct</div>
+      </div>
+      <div class="card-sub">Unitário: R$ ${it.precoUnitario},00 • 50% Sinal: R$ ${formatarMoedaBr(it.precoUnitario * 0.5)} • Total: R$ ${formatarMoedaBr(it.quantidade * it.precoUnitario)}</div>
+      <div class="card-acoes">
+        <button type="button" class="btn btn-sec btn-sm" onclick="editarEstoque(${i})">Editar</button>
+        <button type="button" class="btn btn-del btn-sm" onclick="excluirEstoque(${i})">Remover</button>
+      </div>
+    </div>
+  `).join("");
+
+  const saldoCaixa = calcularSaldoCaixa();
+  const totalSinais = todosRegistrosFinanceiros.reduce((a, r) => a + (Number(r.valorSinalPago) || (r.sinalPago ? Math.round((Number(r.valorTotal) || 0) * 0.5) : 0)), 0);
+  document.getElementById("caixaSaldoAtual").textContent = `R$ ${formatarMoedaBr(saldoCaixa)}`;
+  document.getElementById("caixaSinaisTotal").textContent = `R$ ${formatarMoedaBr(totalSinais)}`;
+  document.getElementById("caixaDefinirValor").value = String(Math.round(saldoCaixa));
+}
