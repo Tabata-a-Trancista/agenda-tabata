@@ -271,7 +271,9 @@ function mesclarAgendamentosSemDuplicar(listaA, listaB) {
 
     const pixKey = item.paymentId ? `pix:${item.paymentId}` : "";
     const slotKey = item.data && item.horaInicio ? `slot:${item.data}::${item.horaInicio}` : "";
-    const chaveExistente = (pixKey && mapa.has(pixKey)) ? pixKey : ((slotKey && mapa.has(slotKey)) ? slotKey : (pixKey || slotKey || `id:${item.id || Math.random()}`));
+    const chaveExistente = (pixKey && mapa.has(pixKey))
+      ? pixKey
+      : ((slotKey && mapa.has(slotKey)) ? slotKey : (pixKey || slotKey || `id:${item.id || Math.random()}`));
 
     const anterior = mapa.get(chaveExistente);
     if (!anterior) {
@@ -284,9 +286,9 @@ function mesclarAgendamentosSemDuplicar(listaA, listaB) {
 
     const totalEscolhido = Math.max(Number(anterior.valorTotal || 0), Number(item.valorTotal || 0));
     const sinalEscolhido = Math.max(Number(anterior.valorSinalPago || 0), Number(item.valorSinalPago || 0));
-    const servicoEscolhido = (anterior.servico && anterior.servico.length >= item.servico.length)
-      ? anterior.servico
-      : item.servico;
+    const servicoEscolhido = (item.servico && item.servico.length >= (anterior.servico || "").length)
+      ? item.servico
+      : anterior.servico;
 
     const mesclado = {
       ...anterior,
@@ -625,7 +627,17 @@ async function enviarClientesParaSupabase() {
 async function enviarAgendamentosParaSupabase() {
   const itens = mesclarAgendamentosSemDuplicar(est.registros, []).filter(r => r.data && r.cliente);
   est.registros = itens;
-  if (!itens.length) return;
+
+  let existentesNoBanco = [];
+  try {
+    const resExist = await fetch(`${SUPABASE_URL}/rest/v1/agenda_agendamentos?select=id,data,hora_inicio,cliente,servico&limit=1000`, {
+      headers: headersSupa()
+    });
+    if (resExist.ok) {
+      const rows = await resExist.json();
+      if (Array.isArray(rows)) existentesNoBanco = rows;
+    }
+  } catch {}
 
   const comId = [];
   const semId = [];
@@ -634,6 +646,23 @@ async function enviarAgendamentosParaSupabase() {
     const rotuloCliente = r.paymentId
       ? `${r.cliente} (${r.telefone || ""}) [PIX ${r.paymentId}]`.replace(/\s+\(\)\s+/, " ")
       : r.cliente;
+
+    let idAlvo = (r.id !== undefined && r.id !== null && !isNaN(Number(r.id))) ? Number(r.id) : null;
+    if (!idAlvo && existentesNoBanco.length) {
+      const matchBanco = existentesNoBanco.find(b => {
+        const bData = String(b.data || "").trim();
+        const bHora = String(b.hora_inicio || "").slice(0, 5);
+        const bPix = extrairPixIdCliente(b.cliente || "");
+        const bCli = normTxt(extrairNomeLimpoCliente(b.cliente || ""));
+        if (r.paymentId && bPix && r.paymentId === bPix) return true;
+        if (bData === r.data && bHora === r.horaInicio && (!bCli || bCli === normTxt(r.cliente))) return true;
+        return false;
+      });
+      if (matchBanco && matchBanco.id !== undefined && matchBanco.id !== null) {
+        idAlvo = Number(matchBanco.id);
+        r.id = idAlvo;
+      }
+    }
 
     const baseObj = {
       data: String(r.data),
@@ -645,8 +674,8 @@ async function enviarAgendamentosParaSupabase() {
       servico: String(r.servico || "Trança"),
       cliente: String(rotuloCliente).trim()
     };
-    if (r.id !== undefined && r.id !== null && !isNaN(Number(r.id))) {
-      comId.push({ ...baseObj, id: Number(r.id) });
+    if (idAlvo !== null) {
+      comId.push({ ...baseObj, id: idAlvo });
     } else {
       semId.push(baseObj);
     }
@@ -682,6 +711,20 @@ async function enviarDiasParaSupabase() {
   await upsertRapido("agenda_dias", linhas, "data");
 }
 
+async function salvarEstadoSemAgendamentosFantasma() {
+  est.clientes = deduplicarClientes(est.clientes);
+  est.registros = mesclarAgendamentosSemDuplicar(est.registros, []);
+  const { feitosHistorico, credenciais, ...dadosSemFeitos } = est;
+  await upsertRapido(
+    "agenda_estado",
+    {
+      id: "principal",
+      dados: dadosSemFeitos
+    },
+    "id"
+  );
+}
+
 async function enviarSupabase() {
   if (syncEmAndamento) {
     syncPendente = true;
@@ -689,17 +732,7 @@ async function enviarSupabase() {
   }
   syncEmAndamento = true;
   try {
-    est.clientes = deduplicarClientes(est.clientes);
-    est.registros = mesclarAgendamentosSemDuplicar(est.registros, []);
-    const { feitosHistorico, credenciais, ...dadosSemFeitos } = est;
-    await upsertRapido(
-      "agenda_estado",
-      {
-        id: "principal",
-        dados: dadosSemFeitos
-      },
-      "id"
-    );
+    await salvarEstadoSemAgendamentosFantasma();
     await Promise.allSettled([
       enviarClientesParaSupabase(),
       enviarAgendamentosParaSupabase(),
@@ -814,12 +847,15 @@ async function buscarAgendamentosDiretoDoBanco() {
     });
     if (res.ok) {
       const rows = await res.json();
-      if (Array.isArray(rows) && rows.length > 0) {
-        return rows.map(normalizarAgendamentoRemoto).filter(Boolean);
+      if (Array.isArray(rows)) {
+        return {
+          ok: true,
+          itens: rows.map(normalizarAgendamentoRemoto).filter(Boolean)
+        };
       }
     }
   } catch {}
-  return null;
+  return { ok: false, itens: [] };
 }
 
 async function buscarDiasDiretoDoBanco() {
@@ -895,7 +931,7 @@ async function baixarSupabase() {
       }
     }
 
-    const [remotos, estRem, cliRem, agRem, diasRem] = await Promise.all([
+    const [remotos, estRem, cliRem, respAg, diasRem] = await Promise.all([
       buscarServicosDiretoDoBanco(),
       buscarEstoqueDiretoDoBanco(),
       buscarClientesDiretoDoBanco(),
@@ -911,7 +947,31 @@ async function baixarSupabase() {
       est.clientes = deduplicarClientes(est.clientes);
     }
 
-    est.registros = mesclarAgendamentosSemDuplicar(registrosDoEstado, agRem || []);
+    if (respAg.ok) {
+      // Mescla mantendo enriquecimento local (valores/obs/concluido) apenas para itens que ainda existem na tabela agenda_agendamentos
+      const tabelaAg = respAg.itens;
+      const enriquecidos = mesclarAgendamentosSemDuplicar(registrosDoEstado, est.registros);
+      est.registros = mesclarAgendamentosSemDuplicar(tabelaAg, []).map(itemBanco => {
+        const matchLocal = enriquecidos.find(loc =>
+          (itemBanco.paymentId && loc.paymentId && itemBanco.paymentId === loc.paymentId) ||
+          (itemBanco.data && itemBanco.horaInicio && itemBanco.data === loc.data && itemBanco.horaInicio === loc.horaInicio)
+        );
+        if (!matchLocal) return itemBanco;
+        return {
+          ...itemBanco,
+          valorTotal: Math.max(Number(itemBanco.valorTotal || 0), Number(matchLocal.valorTotal || 0)),
+          valorSinalPago: Math.max(Number(itemBanco.valorSinalPago || 0), Number(matchLocal.valorSinalPago || 0)),
+          sinalPago: Boolean(itemBanco.sinalPago || matchLocal.sinalPago),
+          observacaoItem: itemBanco.observacaoItem || matchLocal.observacaoItem || "",
+          cabeloInfo: itemBanco.cabeloInfo || matchLocal.cabeloInfo || "",
+          dificuldadeCabelo: itemBanco.dificuldadeCabelo || matchLocal.dificuldadeCabelo || "Medio",
+          concluido: Boolean(matchLocal.concluido)
+        };
+      });
+    } else {
+      est.registros = mesclarAgendamentosSemDuplicar(registrosDoEstado, est.registros);
+    }
+
     if (diasRem) est.diasInfo = { ...(est.diasInfo || {}), ...diasRem };
 
     try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
