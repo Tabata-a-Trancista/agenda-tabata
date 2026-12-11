@@ -46,7 +46,7 @@
     <header class="topo">
       <div class="topo-esq">
         <div id="vinilTopo" class="vinil" title="Disco de vinil"></div>
-        <div style="min-width:0;">
+        <div style="min-width:0; flex:1;">
           <div class="topo-titulo texto-ouro">Agenda • Tabata Atrancista</div>
           <div class="topo-sub" id="statusSync">Puxando dados do Supabase...</div>
         </div>
@@ -101,7 +101,7 @@
           <div id="formAg" class="box oculto" style="background: var(--card-2);">
             <div class="box-topo">
               <div class="box-titulo" id="tituloFormAg">Novo Agendamento</div>
-              <div style="display:flex; gap:5px;">
+              <div style="display:flex; gap:5px; flex-wrap:wrap;">
                 <button type="button" class="btn btn-sm" id="agFiltroFem" onclick="setFiltroAgGenero('Feminino')">Feminino</button>
                 <button type="button" class="btn btn-sec btn-sm" id="agFiltroMasc" onclick="setFiltroAgGenero('Masculino')">Masculino</button>
                 <button type="button" class="btn btn-sec btn-sm" id="agFiltroTodos" onclick="setFiltroAgGenero('Todos')">Todos</button>
@@ -177,8 +177,8 @@
                 <label for="agSinalPago">Pagamento Sinal (50% Total Cabelo + Jumbo)</label>
                 <span class="card-sub" id="resumoCalculoAg">Total: R$ 0,00 • 50%: R$ 0,00</span>
               </div>
-              <div style="display:flex; gap:6px; align-items:center;">
-                <input id="agSinalPago" type="text" inputmode="decimal" value="0" placeholder="Ex: 2, 10,12 ou 20,12" oninput="sanitizarCampoValorInteligente(this)" />
+              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                <input id="agSinalPago" style="flex:1; min-width:120px;" type="text" inputmode="decimal" value="0" placeholder="Ex: 2, 10,12 ou 20,12" oninput="sanitizarCampoValorInteligente(this)" />
                 <button type="button" class="btn btn-sec btn-sm" onclick="aplicarSinal50TotalAutomatico()">50% Total</button>
               </div>
             </div>
@@ -243,7 +243,7 @@
         <div class="box">
           <div class="box-topo">
             <div class="box-titulo">Serviços, Variações, Horas &amp; Valores</div>
-            <div style="display:flex; gap:5px;">
+            <div style="display:flex; gap:5px; flex-wrap:wrap;">
               <button type="button" class="btn btn-sm" id="filtroTodos" onclick="setFiltroSrv('Todos')">Todos</button>
               <button type="button" class="btn btn-sec btn-sm" id="filtroFem" onclick="setFiltroSrv('Feminino')">Feminino</button>
               <button type="button" class="btn btn-sec btn-sm" id="filtroMasc" onclick="setFiltroSrv('Masculino')">Masculino</button>
@@ -398,7 +398,7 @@
             </div>
             <div class="campo">
               <label>Ações do Caixa</label>
-              <div style="display:flex; gap:6px;">
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button type="button" class="btn btn-sm" onclick="definirSaldoCaixa()">Definir</button>
                 <button type="button" class="btn btn-del btn-sm" onclick="encerrarZerarCaixa()">Encerrar / Zerar</button>
               </div>
