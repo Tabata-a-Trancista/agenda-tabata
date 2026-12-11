@@ -23,6 +23,12 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+html, body {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
 body {
   margin: 0;
   padding: 0 0 84px 0;
@@ -32,6 +38,11 @@ body {
   background-size: 210px 210px, 100% 100%;
   color: var(--txt);
   min-height: 100vh;
+}
+
+#appPrincipal {
+  width: 100%;
+  max-width: 100%;
   overflow-x: hidden;
 }
 
@@ -45,6 +56,7 @@ body {
 .oculto { display: none !important; }
 
 .login-tela {
+  width: 100%;
   min-height: 100vh;
   padding: 18px 14px;
   display: flex;
@@ -73,6 +85,7 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
 .badge-ouro {
@@ -112,14 +125,16 @@ body {
   position: sticky;
   top: 0;
   z-index: 25;
+  width: 100%;
+  max-width: 100%;
   background: var(--glitter), linear-gradient(180deg, rgba(18, 15, 25, 0.98) 0%, rgba(9, 8, 12, 0.99) 100%);
   background-size: 180px 180px, 100% 100%;
   border-bottom: 1px solid rgba(255, 232, 133, 0.45);
-  padding: 10px 12px;
+  padding: 10px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
 }
 
 .topo-esq {
@@ -127,10 +142,11 @@ body {
   align-items: center;
   gap: 8px;
   min-width: 0;
+  flex: 1;
 }
 
 .topo-titulo {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 800;
   line-height: 1.2;
   white-space: nowrap;
@@ -149,7 +165,7 @@ body {
 .topo-dir {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   flex-shrink: 0;
 }
 
@@ -160,7 +176,7 @@ body {
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 999px;
-  padding: 3px 6px;
+  padding: 3px 5px;
 }
 
 .btn-ico {
@@ -168,8 +184,8 @@ body {
   border: 1px solid #fff0a8;
   color: #140f03;
   border-radius: 999px;
-  width: 25px;
-  height: 25px;
+  width: 24px;
+  height: 24px;
   font-size: 11px;
   font-weight: 800;
   cursor: pointer;
@@ -190,26 +206,35 @@ body {
   border: 1px solid rgba(255, 236, 153, 0.55);
   color: var(--ouro-brilho);
   border-radius: 999px;
-  padding: 5px 9px;
-  font-size: 11px;
+  padding: 4px 8px;
+  font-size: 10px;
   font-weight: 800;
+  white-space: nowrap;
 }
 
 .container {
-  padding: 12px;
+  width: 100%;
+  max-width: 640px;
+  padding: 10px;
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-width: 640px;
   margin: 0 auto;
 }
 
+.aba {
+  width: 100%;
+  min-width: 0;
+}
+
 .box {
+  width: 100%;
+  min-width: 0;
   background: var(--glitter), linear-gradient(160deg, rgba(20, 17, 27, 0.96) 0%, rgba(10, 9, 13, 0.99) 100%);
   background-size: 200px 200px, 100% 100%;
   border: 1px solid var(--border);
   border-radius: 16px;
-  padding: 12px;
+  padding: 11px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -222,12 +247,15 @@ body {
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .box-titulo {
   font-size: 13px;
   font-weight: 800;
   color: var(--ouro-brilho);
+  min-width: 0;
+  word-break: break-word;
 }
 
 .mes-destaque {
@@ -240,12 +268,14 @@ body {
 }
 
 .meses-grid {
+  width: 100%;
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 5px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
 }
 
 .btn-mes {
+  min-width: 0;
   background: var(--card);
   border: 1px solid var(--border);
   color: var(--suave);
@@ -266,13 +296,15 @@ body {
 }
 
 .dias-grid {
+  width: 100%;
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 5px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
   text-align: center;
 }
 
 .dia-sem {
+  min-width: 0;
   font-size: 10px;
   font-weight: 700;
   color: var(--suave);
@@ -282,11 +314,12 @@ body {
 .dia-sem.dom { color: #fbbf24; }
 
 .btn-dia {
+  min-width: 0;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 10px;
   min-height: 46px;
-  padding: 4px 2px;
+  padding: 4px 1px;
   color: var(--txt);
   cursor: pointer;
   display: flex;
@@ -324,9 +357,9 @@ body {
 }
 
 .dia-tag {
-  font-size: 9px;
+  font-size: 8px;
   font-weight: 700;
-  padding: 1px 4px;
+  padding: 1px 3px;
   border-radius: 6px;
   background: rgba(212, 175, 55, 0.22);
   color: var(--ouro-brilho);
@@ -342,49 +375,62 @@ body {
 }
 
 .resumo-3 {
+  width: 100%;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .resumo-2 {
+  width: 100%;
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
 .stat {
+  min-width: 0;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 12px;
-  padding: 9px;
+  padding: 8px;
 }
 
 .stat-lbl {
   font-size: 10px;
   color: var(--suave);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .stat-val {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 800;
   color: var(--ouro-brilho);
   margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .row-2 {
+  width: 100%;
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
 .row-3 {
+  width: 100%;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
 }
 
 .campo {
+  min-width: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -394,15 +440,18 @@ body {
   font-size: 11px;
   color: var(--suave);
   font-weight: 600;
+  word-break: break-word;
 }
 
 input, select, textarea {
   width: 100%;
+  min-width: 0;
+  max-width: 100%;
   background: #110f16;
   color: var(--txt);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 9px 10px;
+  padding: 9px 8px;
   font-size: 13px;
   outline: none;
 }
@@ -426,7 +475,7 @@ textarea {
   background: linear-gradient(135deg, #f3ce52 0%, #c69214 70%, #ffe999 100%);
   color: #140f03;
   border-radius: 11px;
-  padding: 9px 12px;
+  padding: 9px 10px;
   font-size: 12px;
   font-weight: 800;
   cursor: pointer;
@@ -434,6 +483,9 @@ textarea {
   align-items: center;
   justify-content: center;
   gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+  text-align: center;
 }
 
 .btn:disabled {
@@ -460,12 +512,14 @@ textarea {
 }
 
 .btn-sm {
-  padding: 6px 9px;
+  padding: 6px 8px;
   font-size: 11px;
   border-radius: 9px;
 }
 
 .card-item {
+  width: 100%;
+  min-width: 0;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -485,17 +539,21 @@ textarea {
   justify-content: space-between;
   align-items: flex-start;
   gap: 8px;
+  min-width: 0;
 }
 
 .card-tit {
   font-size: 13px;
   font-weight: 700;
+  min-width: 0;
+  word-break: break-word;
 }
 
 .card-sub {
   font-size: 11px;
   color: var(--suave);
   line-height: 1.35;
+  word-break: break-word;
 }
 
 .obs-cabelo-box {
@@ -506,6 +564,7 @@ textarea {
   border-radius: 7px;
   padding: 6px 8px;
   line-height: 1.35;
+  word-break: break-word;
 }
 
 .aviso-obs {
@@ -516,6 +575,7 @@ textarea {
   border-radius: 9px;
   padding: 6px 8px;
   line-height: 1.35;
+  word-break: break-word;
 }
 
 .card-acoes {
@@ -532,6 +592,7 @@ textarea {
   border-radius: 10px;
   padding: 8px 10px;
   font-size: 12px;
+  word-break: break-word;
 }
 
 .nav-bottom {
@@ -539,24 +600,32 @@ textarea {
   bottom: 0;
   left: 0;
   right: 0;
+  width: 100%;
+  max-width: 100%;
   z-index: 25;
   background: var(--glitter), linear-gradient(180deg, rgba(16, 14, 22, 0.98) 0%, rgba(7, 6, 10, 0.99) 100%);
   background-size: 180px 180px, 100% 100%;
   border-top: 1px solid rgba(255, 232, 133, 0.45);
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px;
   padding: 6px 4px;
 }
 
 .nav-btn {
+  min-width: 0;
+  width: 100%;
   background: transparent;
   border: 1px solid transparent;
   color: var(--suave);
-  padding: 7px 2px;
+  padding: 7px 1px;
   border-radius: 10px;
   font-size: 10px;
   font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .nav-btn.ativo {
@@ -565,4 +634,23 @@ textarea {
   color: var(--ouro-brilho);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+@media (max-width: 390px) {
+  .row-3 {
+    grid-template-columns: 1fr;
+  }
+  .row-2 {
+    grid-template-columns: 1fr;
+  }
+  .topo {
+    padding: 8px 8px;
+  }
+  .pill-hora {
+    display: none;
+  }
+  .nav-btn {
+    font-size: 9px;
+    padding: 7px 1px;
+  }
 }
