@@ -19,6 +19,15 @@ function minParaHhmm(total) {
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
 
+function calcularDuracaoComVirada(iniMin, fimMin, durPadraoMin) {
+  if (iniMin === null || iniMin === undefined) return durPadraoMin;
+  if (fimMin === null || fimMin === undefined) return durPadraoMin;
+  if (fimMin > iniMin) return fimMin - iniMin;
+  if (fimMin < iniMin) return (fimMin + 1440) - iniMin;
+  // Quando fimMin === iniMin (ex.: 16:00 -> 16:00 ou término explícito em 00:00 após horário de dia)
+  return durPadraoMin > 0 ? durPadraoMin : 1440;
+}
+
 function mascaraHora(el, recalc) {
   let d = el.value.replace(/\D/g, "").slice(0, 4);
   if (d.length >= 2) {
@@ -324,11 +333,7 @@ function confirmarAgendamento() {
   let fim = ini + dur;
   if (fimInformado !== null) {
     fim = fimInformado;
-    if (fimInformado > ini) {
-      dur = fimInformado - ini;
-    } else if (fimInformado < ini) {
-      dur = (fimInformado + 1440) - ini;
-    }
+    dur = calcularDuracaoComVirada(ini, fimInformado, info.dur);
   }
 
   const dataAg = isoData(est.anoAtual, est.mesSelecionado, est.diaSelecionado);
