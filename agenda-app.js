@@ -2,6 +2,11 @@ function isoData(ano, mes0, dia) {
   return `${ano}-${String(mes0 + 1).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
 }
 
+function obterHojeIsoLocal() {
+  const hoje = obterDataSistemaReal();
+  return isoData(hoje.ano, hoje.mes0, hoje.dia);
+}
+
 function ehFolgaDomingo(ano, mes0, dia) {
   return false;
 }
@@ -24,7 +29,6 @@ function calcularDuracaoComVirada(iniMin, fimMin, durPadraoMin) {
   if (fimMin === null || fimMin === undefined) return durPadraoMin;
   if (fimMin > iniMin) return fimMin - iniMin;
   if (fimMin < iniMin) return (fimMin + 1440) - iniMin;
-  // Quando fimMin === iniMin (ex.: 16:00 -> 16:00 ou término explícito em 00:00 após horário de dia)
   return durPadraoMin > 0 ? durPadraoMin : 1440;
 }
 
@@ -408,18 +412,61 @@ function editarAg(idx) {
   document.getElementById("formAg").classList.remove("oculto");
 }
 
-function concluirAg(idx) {
-  const item = est.registros[idx];
+function moverRegistroParaFeitos(item, motivoAutomatico = "") {
   if (!item) return;
   if (!Array.isArray(est.feitosHistorico)) est.feitosHistorico = [];
-  est.feitosHistorico.unshift({
-    ...item,
-    concluido: true,
-    concluidoEm: new Date().toLocaleString("pt-BR")
+
+  const jaExiste = est.feitosHistorico.some(f =>
+    (item.paymentId && f.paymentId && item.paymentId === f.paymentId) ||
+    (f.data === item.data && f.horaInicio === item.horaInicio && normTxt(f.cliente) === normTxt(item.cliente) && f.servico === item.servico)
+  );
+
+  if (!jaExiste) {
+    const agoraStr = new Date().toLocaleString("pt-BR");
+    est.feitosHistorico.unshift({
+      ...item,
+      concluido: true,
+      concluidoEm: motivoAutomatico ? `${agoraStr} (${motivoAutomatico})` : agoraStr
+    });
+  }
+}
+
+function concluirAgendamentosDiasPassados() {
+  if (!Array.isArray(est.registros) || !est.registros.length) return false;
+  const hojeIso = obterHojeIsoLocal();
+  const removidos = [];
+  const restantes = [];
+
+  est.registros.forEach(item => {
+    if (!item) return;
+    if (item.data && item.data < hojeIso) {
+      moverRegistroParaFeitos(item, "concluído ao virar o dia");
+      removidos.push(item);
+    } else {
+      restantes.push(item);
+    }
   });
+
+  if (!removidos.length) return false;
+
+  est.registros = restantes;
+  try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
+  persistirTudo();
+  removidos.forEach(item => {
+    removerAgendamentoNoSupabase(item).catch(() => {});
+  });
+  return true;
+}
+
+async function concluirAg(idx) {
+  const item = est.registros[idx];
+  if (!item) return;
+  moverRegistroParaFeitos(item);
   est.registros.splice(idx, 1);
   renderTudo();
   try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
+  persistirTudo();
+  await removerAgendamentoNoSupabase(item);
 }
 
 function excluirHistoricoFeito(idx) {
@@ -782,6 +829,7 @@ function renderTudo() {
   est.anoAtual = hojeReal.ano;
   est.clientes = deduplicarClientes(est.clientes);
   est.registros = mesclarAgendamentosSemDuplicar(est.registros, []);
+  concluirAgendamentosDiasPassados();
 
   document.getElementById("anoCalendarioBadge").textContent = String(est.anoAtual);
   document.getElementById("nomeMesExtenso").textContent = MESES_EXTENSO[est.mesSelecionado] || "Dezembro";
