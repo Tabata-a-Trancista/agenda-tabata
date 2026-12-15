@@ -625,7 +625,8 @@ async function enviarClientesParaSupabase() {
 }
 
 async function enviarAgendamentosParaSupabase() {
-  const itens = mesclarAgendamentosSemDuplicar(est.registros, []).filter(r => r.data && r.cliente);
+  const itens = mesclarAgendamentosSemDuplicar(est.registros, [])
+    .filter(r => r.data && r.cliente && !r.concluido);
   est.registros = itens;
 
   let existentesNoBanco = [];
@@ -713,7 +714,7 @@ async function enviarDiasParaSupabase() {
 
 async function salvarEstadoSemAgendamentosFantasma() {
   est.clientes = deduplicarClientes(est.clientes);
-  est.registros = mesclarAgendamentosSemDuplicar(est.registros, []);
+  est.registros = mesclarAgendamentosSemDuplicar(est.registros, []).filter(r => !r.concluido);
   const { feitosHistorico, credenciais, ...dadosSemFeitos } = est;
   await upsertRapido(
     "agenda_estado",
@@ -895,9 +896,19 @@ async function puxarServicosAutomatico() {
   }
 }
 
+function jaEstaConcluidoNoHistorico(item) {
+  const feitosArr = Array.isArray(est.feitosHistorico) ? est.feitosHistorico : [];
+  if (!item || !feitosArr.length) return false;
+  return feitosArr.some(f =>
+    (item.paymentId && f.paymentId && item.paymentId === f.paymentId) ||
+    (f.data === item.data && f.horaInicio === item.horaInicio && normTxt(f.cliente) === normTxt(item.cliente) && f.servico === item.servico)
+  );
+}
+
 async function baixarSupabase() {
   try {
     const feitosLocais = Array.isArray(est.feitosHistorico) ? est.feitosHistorico : [];
+    const ativosLocaisAntes = Array.isArray(est.registros) ? est.registros.filter(r => !r.concluido) : [];
     let registrosDoEstado = [];
     let clientesDoEstado = [];
 
@@ -948,28 +959,34 @@ async function baixarSupabase() {
     }
 
     if (respAg.ok) {
-      // Mescla mantendo enriquecimento local (valores/obs/concluido) apenas para itens que ainda existem na tabela agenda_agendamentos
       const tabelaAg = respAg.itens;
-      const enriquecidos = mesclarAgendamentosSemDuplicar(registrosDoEstado, est.registros);
-      est.registros = mesclarAgendamentosSemDuplicar(tabelaAg, []).map(itemBanco => {
-        const matchLocal = enriquecidos.find(loc =>
-          (itemBanco.paymentId && loc.paymentId && itemBanco.paymentId === loc.paymentId) ||
-          (itemBanco.data && itemBanco.horaInicio && itemBanco.data === loc.data && itemBanco.horaInicio === loc.horaInicio)
-        );
-        if (!matchLocal) return itemBanco;
-        return {
-          ...itemBanco,
-          valorTotal: Math.max(Number(itemBanco.valorTotal || 0), Number(matchLocal.valorTotal || 0)),
-          valorSinalPago: Math.max(Number(itemBanco.valorSinalPago || 0), Number(matchLocal.valorSinalPago || 0)),
-          sinalPago: Boolean(itemBanco.sinalPago || matchLocal.sinalPago),
-          observacaoItem: itemBanco.observacaoItem || matchLocal.observacaoItem || "",
-          cabeloInfo: itemBanco.cabeloInfo || matchLocal.cabeloInfo || "",
-          dificuldadeCabelo: itemBanco.dificuldadeCabelo || matchLocal.dificuldadeCabelo || "Medio",
-          concluido: Boolean(matchLocal.concluido)
-        };
-      });
+      const enriquecidos = mesclarAgendamentosSemDuplicar(registrosDoEstado, ativosLocaisAntes);
+      est.registros = mesclarAgendamentosSemDuplicar(tabelaAg, [])
+        .filter(itemBanco => !itemBanco.concluido && !jaEstaConcluidoNoHistorico(itemBanco))
+        .map(itemBanco => {
+          const matchLocal = enriquecidos.find(loc =>
+            (itemBanco.paymentId && loc.paymentId && itemBanco.paymentId === loc.paymentId) ||
+            (itemBanco.data && itemBanco.horaInicio && itemBanco.data === loc.data && itemBanco.horaInicio === loc.horaInicio)
+          );
+          if (!matchLocal) return itemBanco;
+          return {
+            ...itemBanco,
+            valorTotal: Math.max(Number(itemBanco.valorTotal || 0), Number(matchLocal.valorTotal || 0)),
+            valorSinalPago: Math.max(Number(itemBanco.valorSinalPago || 0), Number(matchLocal.valorSinalPago || 0)),
+            sinalPago: Boolean(itemBanco.sinalPago || matchLocal.sinalPago),
+            observacaoItem: itemBanco.observacaoItem || matchLocal.observacaoItem || "",
+            cabeloInfo: itemBanco.cabeloInfo || matchLocal.cabeloInfo || "",
+            dificuldadeCabelo: itemBanco.dificuldadeCabelo || matchLocal.dificuldadeCabelo || "Medio",
+            concluido: false
+          };
+        });
     } else {
-      est.registros = mesclarAgendamentosSemDuplicar(registrosDoEstado, est.registros);
+      est.registros = mesclarAgendamentosSemDuplicar(registrosDoEstado, ativosLocaisAntes)
+        .filter(r => !r.concluido && !jaEstaConcluidoNoHistorico(r));
+    }
+
+    if (typeof concluirAgendamentosDiasPassados === "function") {
+      concluirAgendamentosDiasPassados();
     }
 
     if (diasRem) est.diasInfo = { ...(est.diasInfo || {}), ...diasRem };
@@ -997,7 +1014,7 @@ async function sincronizarAgora() {
 
 function persistirTudo() {
   est.clientes = deduplicarClientes(est.clientes);
-  est.registros = mesclarAgendamentosSemDuplicar(est.registros, []);
+  est.registros = mesclarAgendamentosSemDuplicar(est.registros, []).filter(r => !r.concluido);
   try {
     localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est));
   } catch {}
