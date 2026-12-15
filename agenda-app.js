@@ -55,18 +55,17 @@ function sanitizarCampoValorInteligente(el) {
 function lerValorInteligenteReais(el) {
   const raw = (el.value || "").trim();
   if (!raw) return null;
-  const partes = raw.split(",").filter(p => p.length > 0);
+  const limpoMilhar = raw.replace(/\.(?=\d{3}(\D|$))/g, "");
+  const partes = limpoMilhar.split(",").map(p => p.trim()).filter(p => p.length > 0);
   if (!partes.length) return 0;
   if (partes.length === 1) {
     const n = parseFloat(partes[0]);
     return isNaN(n) ? 0 : Math.round(n * 100) / 100;
   }
-  let total = 0;
-  for (const p of partes) {
-    const n = parseFloat(p);
-    if (!isNaN(n)) total += n;
-  }
-  return Math.round(total * 100) / 100;
+  const inteiro = parseFloat(partes[0].replace(/\D/g, "")) || 0;
+  const centavosStr = partes[1].replace(/\D/g, "").slice(0, 2).padEnd(2, "0");
+  const centavos = (parseInt(centavosStr, 10) || 0) / 100;
+  return Math.round((inteiro + centavos) * 100) / 100;
 }
 
 function formatarMoedaBr(val) {
@@ -412,6 +411,23 @@ function editarAg(idx) {
   document.getElementById("formAg").classList.remove("oculto");
 }
 
+function obterValorRecebidoRegistro(r) {
+  if (!r) return 0;
+  const total = Number(r.valorTotal) || 0;
+  if (r.concluido) return total;
+  const sinalInformado = Number(r.valorSinalPago) || 0;
+  if (sinalInformado > 0) return Math.min(total || sinalInformado, sinalInformado);
+  if (r.sinalPago) return Math.round(total * 0.5 * 100) / 100;
+  return 0;
+}
+
+function obterRestanteReceberRegistro(r) {
+  if (!r || r.concluido) return 0;
+  const total = Number(r.valorTotal) || 0;
+  const recebido = obterValorRecebidoRegistro(r);
+  return Math.max(0, Math.round((total - recebido) * 100) / 100);
+}
+
 function moverRegistroParaFeitos(item, motivoAutomatico = "") {
   if (!item) return;
   if (!Array.isArray(est.feitosHistorico)) est.feitosHistorico = [];
@@ -423,9 +439,11 @@ function moverRegistroParaFeitos(item, motivoAutomatico = "") {
 
   if (!jaExiste) {
     const agoraStr = new Date().toLocaleString("pt-BR");
+    const totalVal = Number(item.valorTotal) || 0;
     est.feitosHistorico.unshift({
       ...item,
       concluido: true,
+      valorPagoTotal: totalVal,
       concluidoEm: motivoAutomatico ? `${agoraStr} (${motivoAutomatico})` : agoraStr
     });
   }
@@ -777,16 +795,36 @@ function excluirEstoque(idx) {
   removerEstoqueNoSupabase(removido);
 }
 
+function calcularTotalSinaisRegistrados() {
+  const ativos = est.registros.reduce((acc, r) => acc + obterValorRecebidoRegistro(r), 0);
+  const feitosSinais = (est.feitosHistorico || []).reduce((acc, r) => {
+    const total = Number(r.valorTotal) || 0;
+    const sinal = Number(r.valorSinalPago) || (r.sinalPago ? Math.round(total * 0.5 * 100) / 100 : 0);
+    return acc + sinal;
+  }, 0);
+  return Math.round((ativos + feitosSinais) * 100) / 100;
+}
+
+function calcularTotalRecebidoEmCaixa() {
+  const ativosRecebidos = est.registros.reduce((acc, r) => acc + obterValorRecebidoRegistro(r), 0);
+  const feitosRecebidos = (est.feitosHistorico || []).reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
+  return Math.round((ativosRecebidos + feitosRecebidos) * 100) / 100;
+}
+
+function calcularRestanteQueFaltaReceber() {
+  const restanteAtivos = est.registros.reduce((acc, r) => acc + obterRestanteReceberRegistro(r), 0);
+  return Math.round(restanteAtivos * 100) / 100;
+}
+
 function calcularSaldoCaixa() {
-  const ativos = est.registros.reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
-  const feitos = (est.feitosHistorico || []).reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
-  return ativos + feitos + (Number(est.ajusteCaixa) || 0);
+  const baseRecebida = calcularTotalRecebidoEmCaixa();
+  return Math.round((baseRecebida + (Number(est.ajusteCaixa) || 0)) * 100) / 100;
 }
 
 function movimentarCaixa(sinal) {
-  const val = parseInt(document.getElementById("caixaMovValor").value || "0", 10);
+  const val = lerValorInteligenteReais(document.getElementById("caixaMovValor"));
   if (!val || val <= 0) { alert("Informe um valor maior que zero."); return; }
-  est.ajusteCaixa = (Number(est.ajusteCaixa) || 0) + (sinal * val);
+  est.ajusteCaixa = Math.round(((Number(est.ajusteCaixa) || 0) + (sinal * val)) * 100) / 100;
   document.getElementById("caixaMovValor").value = "";
   document.getElementById("caixaMovDesc").value = "";
   renderTudo();
@@ -794,21 +832,63 @@ function movimentarCaixa(sinal) {
 }
 
 function definirSaldoCaixa() {
-  const alvo = parseInt(document.getElementById("caixaDefinirValor").value || "0", 10);
-  const ativos = est.registros.reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
-  const feitos = (est.feitosHistorico || []).reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
-  est.ajusteCaixa = alvo - (ativos + feitos);
+  const lido = lerValorInteligenteReais(document.getElementById("caixaDefinirValor"));
+  const alvo = lido === null ? 0 : lido;
+  const baseRecebida = calcularTotalRecebidoEmCaixa();
+  est.ajusteCaixa = Math.round((alvo - baseRecebida) * 100) / 100;
   renderTudo();
   persistirTudo();
 }
 
 function encerrarZerarCaixa() {
   if (!confirm("Encerrar e zerar o saldo do caixa atual?")) return;
-  const ativos = est.registros.reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
-  const feitos = (est.feitosHistorico || []).reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
-  est.ajusteCaixa = -(ativos + feitos);
+  const baseRecebida = calcularTotalRecebidoEmCaixa();
+  est.ajusteCaixa = -baseRecebida;
   renderTudo();
   persistirTudo();
+}
+
+function atualizarBlocoVisualRestanteCaixa(restanteFalta) {
+  const elSaldo = document.getElementById("caixaSaldoAtual");
+  if (!elSaldo) return;
+
+  let elRestante = document.getElementById("caixaRestanteReceber");
+  if (!elRestante) {
+    const paiSaldo = elSaldo.parentElement;
+    const containerPai = paiSaldo ? paiSaldo.parentElement : null;
+    if (paiSaldo && containerPai) {
+      const box = document.createElement("div");
+      box.id = "caixaRestanteBox";
+      box.className = paiSaldo.className || "";
+      box.style.border = "1px solid var(--ouro-brilho, #d4af37)";
+      box.style.borderRadius = "10px";
+      box.style.padding = "10px 12px";
+      box.style.marginTop = "8px";
+      box.style.background = "rgba(212, 175, 55, 0.08)";
+
+      const rotulo = document.createElement("div");
+      rotulo.textContent = "Restante a Receber";
+      rotulo.style.color = "var(--ouro-brilho, #d4af37)";
+      rotulo.style.fontWeight = "600";
+      rotulo.style.fontSize = "0.9em";
+
+      const valorEl = document.createElement("div");
+      valorEl.id = "caixaRestanteReceber";
+      valorEl.style.color = "var(--ouro-brilho, #d4af37)";
+      valorEl.style.fontWeight = "700";
+      valorEl.style.fontSize = "1.15em";
+      valorEl.style.marginTop = "2px";
+
+      box.appendChild(rotulo);
+      box.appendChild(valorEl);
+      paiSaldo.insertAdjacentElement("afterend", box);
+      elRestante = valorEl;
+    }
+  }
+
+  if (elRestante) {
+    elRestante.textContent = `R$ ${formatarMoedaBr(restanteFalta)}`;
+  }
 }
 
 function copiarBackup() {
@@ -925,7 +1005,7 @@ function renderTudo() {
             <div class="card-tit">${r.data} • ${r.horaInicio}–${r.horaTermino || ""} • ${r.cliente}</div>
             <div class="card-tit" style="color:var(--ouro-brilho);">R$ ${formatarMoedaBr(r.valorTotal)}</div>
           </div>
-          <div class="card-sub">${r.servico} • Sinal: R$ ${formatarMoedaBr(sinal)} • Pago integralmente</div>
+          <div class="card-sub">${r.servico} • Sinal: R$ ${formatarMoedaBr(sinal)} • Concluído e pago integralmente</div>
           <div class="card-sub">${r.cabeloInfo ? `Cabelo: ${r.cabeloInfo}` : "Sem cabelo"}${r.concluidoEm ? ` • Feito em ${r.concluidoEm}` : ""}</div>
           ${obsFeitoHtml}
           <div class="card-acoes">
@@ -995,8 +1075,13 @@ function renderTudo() {
   `).join("");
 
   const saldoCaixa = calcularSaldoCaixa();
-  const totalSinais = todosRegistrosFinanceiros.reduce((a, r) => a + (Number(r.valorSinalPago) || (r.sinalPago ? Math.round((Number(r.valorTotal) || 0) * 0.5) : 0)), 0);
+  const totalSinais = calcularTotalSinaisRegistrados();
+  const restanteFalta = calcularRestanteQueFaltaReceber();
   document.getElementById("caixaSaldoAtual").textContent = `R$ ${formatarMoedaBr(saldoCaixa)}`;
   document.getElementById("caixaSinaisTotal").textContent = `R$ ${formatarMoedaBr(totalSinais)}`;
-  document.getElementById("caixaDefinirValor").value = String(Math.round(saldoCaixa));
+  atualizarBlocoVisualRestanteCaixa(restanteFalta);
+  const inputDefSaldo = document.getElementById("caixaDefinirValor");
+  if (inputDefSaldo && document.activeElement !== inputDefSaldo) {
+    inputDefSaldo.value = formatarMoedaBr(saldoCaixa);
+  }
 }
