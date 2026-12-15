@@ -101,7 +101,7 @@ function trocarAba(aba) {
   renderTudo();
 }
 
-function setFiltroAgGenero(genero) {
+function setFiltroAgGenero(genero, pularAoMudar = false) {
   filtroAgGeneroAtual = genero;
   const bFem = document.getElementById("agFiltroFem");
   const bMasc = document.getElementById("agFiltroMasc");
@@ -110,10 +110,10 @@ function setFiltroAgGenero(genero) {
   if (bMasc) bMasc.className = genero === "Masculino" ? "btn btn-sm" : "btn btn-sec btn-sm";
   if (bTodos) bTodos.className = genero === "Todos" ? "btn btn-sm" : "btn btn-sec btn-sm";
   popularSelectsAg();
-  aoMudarSelecaoAgendamento();
+  if (!pularAoMudar) aoMudarSelecaoAgendamento();
 }
 
-function sincronizarControlesPorServico(srv) {
+function sincronizarControlesPorServico(srv, tamPreferido = null) {
   const selTam = document.getElementById("agTamanho");
   const selCab = document.getElementById("agCabelo");
   const selQtd = document.getElementById("agQtdPct");
@@ -132,7 +132,7 @@ function sincronizarControlesPorServico(srv) {
     selTam.value = "Medio";
     selTam.disabled = true;
   } else {
-    const valorAtual = selTam.value || "Medio";
+    const valorAtual = tamPreferido || selTam.value || "Medio";
     selTam.disabled = false;
     selTam.innerHTML = `
       <option value="Curto">Curto</option>
@@ -176,10 +176,10 @@ function sincronizarControlesPorServico(srv) {
   }
 }
 
-function calcularResumoAgendamentoAtual() {
+function calcularResumoAgendamentoAtual(tamPreferido = null) {
   const idxReal = parseInt(document.getElementById("agTranca").value || "-1", 10);
   const srv = (idxReal >= 0 && est.servicos[idxReal]) ? est.servicos[idxReal] : null;
-  sincronizarControlesPorServico(srv);
+  sincronizarControlesPorServico(srv, tamPreferido);
 
   const usaJumbo = servicoExigeJumbo(srv);
   const tam = srv && srv.tipoMedida === "variacao_unica" ? "Medio" : document.getElementById("agTamanho").value;
@@ -219,20 +219,58 @@ function garantirControlePagoIntegralmente() {
   const inputSinal = document.getElementById("agSinalPago");
   if (!inputSinal) return null;
 
-  let chk = document.getElementById("agPagoIntegralmente");
-  if (!chk) {
+  let painel = document.getElementById("agPagamentoExtraPainel");
+  if (!painel) {
+    painel = document.createElement("div");
+    painel.id = "agPagamentoExtraPainel";
+    painel.style.marginTop = "8px";
+    painel.style.padding = "8px 10px";
+    painel.style.borderRadius = "8px";
+    painel.style.border = "1px solid rgba(212, 175, 55, 0.35)";
+    painel.style.background = "rgba(212, 175, 55, 0.05)";
+
+    const linhaResumo = document.createElement("div");
+    linhaResumo.id = "agResumoPagamentoDetalhe";
+    linhaResumo.style.fontSize = "0.85em";
+    linhaResumo.style.color = "var(--ouro-brilho, #d4af37)";
+    linhaResumo.style.fontWeight = "600";
+    linhaResumo.style.marginBottom = "8px";
+
+    const linhaExtra = document.createElement("div");
+    linhaExtra.style.display = "flex";
+    linhaExtra.style.flexWrap = "wrap";
+    linhaExtra.style.gap = "8px";
+    linhaExtra.style.alignItems = "center";
+
+    const inputExtra = document.createElement("input");
+    inputExtra.type = "text";
+    inputExtra.id = "agValorExtraPago";
+    inputExtra.placeholder = "Adicionar pago (ex: 50 ou 60)";
+    inputExtra.style.flex = "1 1 160px";
+    inputExtra.addEventListener("input", () => {
+      inputExtra.value = inputExtra.value.replace(/[^0-9,]/g, "");
+      atualizarResumoPagamentoAoVivo();
+    });
+
+    const btnAddExtra = document.createElement("button");
+    btnAddExtra.type = "button";
+    btnAddExtra.className = "btn btn-ok btn-sm";
+    btnAddExtra.textContent = "+ Somar ao Pago";
+    btnAddExtra.addEventListener("click", () => {
+      aplicarValorExtraPago();
+    });
+
     const wrap = document.createElement("label");
     wrap.id = "agPagoIntegralmenteWrap";
     wrap.style.display = "flex";
     wrap.style.alignItems = "center";
-    wrap.style.gap = "8px";
-    wrap.style.marginTop = "8px";
+    wrap.style.gap = "6px";
     wrap.style.cursor = "pointer";
     wrap.style.color = "var(--ouro-brilho, #d4af37)";
     wrap.style.fontWeight = "600";
-    wrap.style.fontSize = "0.9em";
+    wrap.style.fontSize = "0.88em";
 
-    chk = document.createElement("input");
+    const chk = document.createElement("input");
     chk.type = "checkbox";
     chk.id = "agPagoIntegralmente";
     chk.addEventListener("change", () => {
@@ -244,9 +282,71 @@ function garantirControlePagoIntegralmente() {
 
     wrap.appendChild(chk);
     wrap.appendChild(txt);
-    inputSinal.insertAdjacentElement("afterend", wrap);
+
+    linhaExtra.appendChild(inputExtra);
+    linhaExtra.appendChild(btnAddExtra);
+    linhaExtra.appendChild(wrap);
+
+    painel.appendChild(linhaResumo);
+    painel.appendChild(linhaExtra);
+    inputSinal.insertAdjacentElement("afterend", painel);
   }
-  return chk;
+  return document.getElementById("agPagoIntegralmente");
+}
+
+function atualizarResumoPagamentoAoVivo() {
+  garantirControlePagoIntegralmente();
+  const lbl = document.getElementById("agResumoPagamentoDetalhe");
+  const inputSinal = document.getElementById("agSinalPago");
+  const inputExtra = document.getElementById("agValorExtraPago");
+  const chk = document.getElementById("agPagoIntegralmente");
+  if (!lbl || !inputSinal) return;
+
+  const info = calcularResumoAgendamentoAtual();
+  const regEmEdicao = (idxEdicaoAg >= 0 && est.registros[idxEdicaoAg]) ? est.registros[idxEdicaoAg] : null;
+  const totalBase = info.valorTotal > 0 ? info.valorTotal : (Number(regEmEdicao?.valorTotal) || 0);
+  const pagoAtualCampo = lerValorInteligenteReais(inputSinal);
+  const pagoAtual = pagoAtualCampo === null ? 0 : pagoAtualCampo;
+  const extraDigitado = inputExtra ? (lerValorInteligenteReais(inputExtra) || 0) : 0;
+
+  const pagoProjetado = (chk && chk.checked)
+    ? totalBase
+    : Math.min(totalBase > 0 ? totalBase : (pagoAtual + extraDigitado), Math.max(0, Math.round((pagoAtual + extraDigitado) * 100) / 100));
+
+  const faltaReceber = Math.max(0, Math.round((totalBase - pagoProjetado) * 100) / 100);
+  lbl.textContent = `Total: R$ ${formatarMoedaBr(totalBase)} • Já pago: R$ ${formatarMoedaBr(pagoProjetado)} • Falta receber: R$ ${formatarMoedaBr(faltaReceber)}`;
+}
+
+function aplicarValorExtraPago() {
+  garantirControlePagoIntegralmente();
+  const inputSinal = document.getElementById("agSinalPago");
+  const inputExtra = document.getElementById("agValorExtraPago");
+  const chk = document.getElementById("agPagoIntegralmente");
+  if (!inputSinal || !inputExtra) return;
+
+  const extra = lerValorInteligenteReais(inputExtra) || 0;
+  if (extra <= 0) {
+    alert("Informe quanto a cliente pagou a mais (ex.: 50 ou 60).");
+    return;
+  }
+
+  const info = calcularResumoAgendamentoAtual();
+  const regEmEdicao = (idxEdicaoAg >= 0 && est.registros[idxEdicaoAg]) ? est.registros[idxEdicaoAg] : null;
+  const totalBase = info.valorTotal > 0 ? info.valorTotal : (Number(regEmEdicao?.valorTotal) || 0);
+  const pagoAtual = lerValorInteligenteReais(inputSinal) || 0;
+  let novoPago = Math.round((pagoAtual + extra) * 100) / 100;
+
+  if (totalBase > 0 && novoPago >= totalBase) {
+    novoPago = totalBase;
+    if (chk) chk.checked = true;
+  } else if (chk) {
+    chk.checked = false;
+  }
+
+  sinalEditadoManual = true;
+  inputSinal.value = String(novoPago).replace(".", ",");
+  inputExtra.value = "";
+  atualizarResumoPagamentoAoVivo();
 }
 
 function aoMudarPagoIntegralmente() {
@@ -254,9 +354,7 @@ function aoMudarPagoIntegralmente() {
   const inputSinal = document.getElementById("agSinalPago");
   const info = calcularResumoAgendamentoAtual();
   const regEmEdicao = (idxEdicaoAg >= 0 && est.registros[idxEdicaoAg]) ? est.registros[idxEdicaoAg] : null;
-  const totalRef = (regEmEdicao && Number(regEmEdicao.valorTotal) > 0)
-    ? Number(regEmEdicao.valorTotal)
-    : info.valorTotal;
+  const totalRef = info.valorTotal > 0 ? info.valorTotal : (Number(regEmEdicao?.valorTotal) || 0);
 
   if (chk && chk.checked) {
     sinalEditadoManual = true;
@@ -265,7 +363,7 @@ function aoMudarPagoIntegralmente() {
     }
   } else if (inputSinal) {
     const sinalPadrao = regEmEdicao
-      ? (Number(regEmEdicao.valorSinalPago) || Math.round(totalRef * 0.5 * 100) / 100)
+      ? Math.min(totalRef > 0 ? totalRef : 999999, Number(regEmEdicao.valorSinalPago) || Math.round(totalRef * 0.5 * 100) / 100)
       : info.sinal50;
     sinalEditadoManual = true;
     inputSinal.value = String(sinalPadrao).replace(".", ",");
@@ -294,6 +392,7 @@ function aoMudarSelecaoAgendamento() {
       inputSinal.value = String(info.sinal50).replace(".", ",");
     }
   }
+  atualizarResumoPagamentoAoVivo();
 }
 
 function aplicarSinal50TotalAutomatico() {
@@ -340,9 +439,11 @@ function abrirFormNovoAg() {
   terminoEditadoManual = false;
   sinalEditadoManual = false;
   document.getElementById("tituloFormAg").textContent = "Novo Agendamento";
-  setFiltroAgGenero(filtroAgGeneroAtual || "Feminino");
+  setFiltroAgGenero(filtroAgGeneroAtual || "Feminino", true);
   const chk = garantirControlePagoIntegralmente();
   if (chk) chk.checked = false;
+  const inputExtra = document.getElementById("agValorExtraPago");
+  if (inputExtra) inputExtra.value = "";
   document.getElementById("agHoraIni").value = "09:00";
   document.getElementById("agTamanho").value = "Medio";
   document.getElementById("agDif").value = "Medio";
@@ -358,6 +459,8 @@ function fecharFormAg() {
   sinalEditadoManual = false;
   const chk = document.getElementById("agPagoIntegralmente");
   if (chk) chk.checked = false;
+  const inputExtra = document.getElementById("agValorExtraPago");
+  if (inputExtra) inputExtra.value = "";
   document.getElementById("formAg").classList.add("oculto");
 }
 
@@ -401,7 +504,7 @@ function confirmarAgendamento() {
 
   const info = calcularResumoAgendamentoAtual();
   const chk = garantirControlePagoIntegralmente();
-  const pagoIntegral = Boolean(chk && chk.checked);
+  let pagoIntegral = Boolean(chk && chk.checked);
 
   let dur = info.dur;
   const fimInformado = hhmmParaMin(document.getElementById("agHoraFim").value);
@@ -427,13 +530,20 @@ function confirmarAgendamento() {
   const cabIdx = !info.usaJumbo ? -1 : parseInt(document.getElementById("agCabelo").value || "-1", 10);
   const qtdPct = !info.usaJumbo ? 0 : parseInt(document.getElementById("agQtdPct").value || "0", 10);
   const lidoCampo = lerValorInteligenteReais(document.getElementById("agSinalPago"));
-  const valorTotalFinal = info.valorTotal > 0 ? info.valorTotal : (Number(anteriorEdit?.valorTotal) || 0);
+  const inputExtra = document.getElementById("agValorExtraPago");
+  const extraDigitado = inputExtra ? (lerValorInteligenteReais(inputExtra) || 0) : 0;
 
-  let sinalPagoVal = lidoCampo === null ? info.sinal50 : lidoCampo;
+  const valorTotalFinal = info.valorTotal > 0 ? info.valorTotal : (Number(anteriorEdit?.valorTotal) || 0);
+  let pagoFinal = lidoCampo === null ? info.sinal50 : lidoCampo;
+  if (extraDigitado > 0) {
+    pagoFinal = Math.round((pagoFinal + extraDigitado) * 100) / 100;
+  }
+
   if (pagoIntegral) {
-    sinalPagoVal = valorTotalFinal;
-  } else if (valorTotalFinal > 0 && sinalPagoVal > valorTotalFinal) {
-    sinalPagoVal = valorTotalFinal;
+    pagoFinal = valorTotalFinal;
+  } else if (valorTotalFinal > 0 && pagoFinal >= valorTotalFinal) {
+    pagoFinal = valorTotalFinal;
+    pagoIntegral = true;
   }
 
   const obsItemVal = (document.getElementById("agObsItem").value || "").trim();
@@ -456,8 +566,8 @@ function confirmarAgendamento() {
     observacaoItem: obsItemVal,
     dificuldadeCabelo: info.dif,
     valorTotal: valorTotalFinal,
-    valorSinalPago: sinalPagoVal,
-    sinalPago: sinalPagoVal > 0,
+    valorSinalPago: pagoFinal,
+    sinalPago: pagoFinal > 0,
     pagoIntegralmente: pagoIntegral,
     origem: "MOBILE_WEB"
   };
@@ -473,6 +583,37 @@ function confirmarAgendamento() {
   persistirTudo();
 }
 
+function interpretarServicoSalvo(textoServico) {
+  const raw = (textoServico || "").trim();
+  const matchParen = /^(.+?)\s*\(([^)]+)\)\s*$/.exec(raw);
+  const nomeParte = matchParen ? matchParen[1].trim() : raw;
+  const detalheParte = matchParen ? matchParen[2].trim() : "";
+
+  let tam = "Medio";
+  if (/\bcurto\b/i.test(detalheParte)) tam = "Curto";
+  else if (/\blongo\b/i.test(detalheParte)) tam = "Longo";
+  else if (/\bmed[ií]o\b/i.test(detalheParte)) tam = "Medio";
+
+  const partesDet = detalheParte.split("•").map(p => p.trim()).filter(Boolean);
+  const variacaoParte = partesDet.length > 1
+    ? partesDet.slice(1).join(" • ")
+    : (/\b(curto|medio|médio|longo)\b/i.test(detalheParte) ? "" : detalheParte);
+
+  let idxSrv = est.servicos.findIndex(s =>
+    normTxt(s.nome) === normTxt(nomeParte) &&
+    (!variacaoParte || normTxt(s.variacao || "") === normTxt(variacaoParte))
+  );
+  if (idxSrv < 0) {
+    idxSrv = est.servicos.findIndex(s => normTxt(s.nome) === normTxt(nomeParte));
+  }
+  if (idxSrv < 0 && nomeParte) {
+    idxSrv = est.servicos.findIndex(s => normTxt(s.nome).includes(normTxt(nomeParte)) || normTxt(nomeParte).includes(normTxt(s.nome)));
+  }
+
+  const srv = idxSrv >= 0 ? est.servicos[idxSrv] : null;
+  return { idxSrv, srv, tam };
+}
+
 function editarAg(idx) {
   const r = est.registros[idx];
   if (!r) return;
@@ -480,13 +621,37 @@ function editarAg(idx) {
   terminoEditadoManual = true;
   sinalEditadoManual = true;
   document.getElementById("tituloFormAg").textContent = "Editar Agendamento";
-  setFiltroAgGenero(filtroAgGeneroAtual || "Feminino");
+
+  const { idxSrv, srv, tam } = interpretarServicoSalvo(r.servico);
+  const categoriaSrv = srv?.categoria || filtroAgGeneroAtual || "Feminino";
+  setFiltroAgGenero(categoriaSrv, true);
+
+  if (idxSrv >= 0) {
+    document.getElementById("agTranca").value = String(idxSrv);
+  }
+
+  sincronizarControlesPorServico(srv, tam);
+  document.getElementById("agTamanho").value = tam;
   document.getElementById("agHoraIni").value = r.horaInicio;
   document.getElementById("agHoraFim").value = r.horaTermino || "";
   document.getElementById("agDif").value = r.dificuldadeCabelo || "Medio";
   document.getElementById("agObsItem").value = r.observacaoItem || "";
 
+  if (srv && servicoExigeJumbo(srv) && r.cabeloInfo) {
+    const matchPct = /\((\d+)\s*pct\)/i.exec(r.cabeloInfo);
+    const qtdPct = matchPct ? parseInt(matchPct[1], 10) : 1;
+    const nomeCab = r.cabeloInfo.replace(/\s*\(\d+\s*pct\)\s*$/i, "").trim();
+    const posCab = est.estoque.findIndex(it => normTxt(it.nome) === normTxt(nomeCab) || normTxt(it.nome).includes(normTxt(nomeCab)));
+    if (posCab >= 0) {
+      document.getElementById("agCabelo").value = String(posCab);
+    }
+    document.getElementById("agQtdPct").value = String(qtdPct > 0 ? qtdPct : 1);
+  }
+
   const chk = garantirControlePagoIntegralmente();
+  const inputExtra = document.getElementById("agValorExtraPago");
+  if (inputExtra) inputExtra.value = "";
+
   const totalReg = Number(r.valorTotal) || 0;
   const sinalReg = Number(r.valorSinalPago) || (r.sinalPago ? Math.round(totalReg * 0.5 * 100) / 100 : 0);
   const estaPagoIntegral = Boolean(r.pagoIntegralmente || (totalReg > 0 && sinalReg >= totalReg));
@@ -497,15 +662,24 @@ function editarAg(idx) {
 
   const posCli = est.clientes.findIndex(c => normTxt(c.nome) === normTxt(r.cliente));
   if (posCli >= 0) document.getElementById("agCliente").value = String(posCli);
-  aoMudarSelecaoAgendamento();
+
+  const infoCalc = calcularResumoAgendamentoAtual(tam);
+  const lblRes = document.getElementById("resumoCalculoAg");
+  if (lblRes) {
+    lblRes.textContent = `${formatarHoras(infoCalc.horasSel)} • Total: R$ ${formatarMoedaBr(infoCalc.valorTotal)} • 50%: R$ ${formatarMoedaBr(infoCalc.sinal50)}`;
+  }
+  atualizarResumoPagamentoAoVivo();
   document.getElementById("formAg").classList.remove("oculto");
 }
 
 function obterValorRecebidoRegistro(r) {
   if (!r) return 0;
   const total = Number(r.valorTotal) || 0;
-  if (r.concluido || r.pagoIntegralmente) return total;
+  if (r.concluido) return total;
   const sinalInformado = Number(r.valorSinalPago) || 0;
+  if (r.pagoIntegralmente) {
+    return total > 0 ? total : sinalInformado;
+  }
   if (sinalInformado > 0) return Math.min(total > 0 ? total : sinalInformado, sinalInformado);
   if (r.sinalPago) return Math.round(total * 0.5 * 100) / 100;
   return 0;
@@ -530,10 +704,14 @@ function moverRegistroParaFeitos(item, motivoAutomatico = "") {
   if (!jaExiste) {
     const agoraStr = new Date().toLocaleString("pt-BR");
     const totalVal = Number(item.valorTotal) || 0;
+    const jaPagoAntes = obterValorRecebidoRegistro(item);
+    const restanteNaConclusao = obterRestanteReceberRegistro(item);
     est.feitosHistorico.unshift({
       ...item,
       concluido: true,
       pagoIntegralmente: true,
+      valorPagoAntesConclusao: jaPagoAntes,
+      valorRestanteRecebidoNaConclusao: restanteNaConclusao,
       valorPagoTotal: totalVal,
       concluidoEm: motivoAutomatico ? `${agoraStr} (${motivoAutomatico})` : agoraStr
     });
@@ -893,7 +1071,15 @@ function calcularTotalSinaisRegistrados() {
 
 function calcularTotalRecebidoEmCaixa() {
   const ativosRecebidos = est.registros.reduce((acc, r) => acc + obterValorRecebidoRegistro(r), 0);
-  const feitosRecebidos = (est.feitosHistorico || []).reduce((acc, r) => acc + (Number(r.valorTotal) || 0), 0);
+  const feitosRecebidos = (est.feitosHistorico || []).reduce((acc, r) => {
+    const total = Number(r.valorTotal) || 0;
+    const jaPagoAntes = Number(r.valorPagoAntesConclusao);
+    const restanteNaConclusao = Number(r.valorRestanteRecebidoNaConclusao);
+    if (!isNaN(jaPagoAntes) && !isNaN(restanteNaConclusao) && (jaPagoAntes + restanteNaConclusao > 0)) {
+      return acc + Math.min(total || (jaPagoAntes + restanteNaConclusao), jaPagoAntes + restanteNaConclusao);
+    }
+    return acc + total;
+  }, 0);
   return Math.round((ativosRecebidos + feitosRecebidos) * 100) / 100;
 }
 
@@ -1047,7 +1233,10 @@ function renderTudo() {
 
   document.getElementById("listaAgDia").innerHTML = agsDia.length ? agsDia.map(r => {
     const sinal = obterValorRecebidoRegistro(r);
-    const statusPag = r.pagoIntegralmente ? " • Pago integralmente" : "";
+    const faltaItem = obterRestanteReceberRegistro(r);
+    const statusPag = r.pagoIntegralmente
+      ? " • Pago integralmente"
+      : ` • Falta: R$ ${formatarMoedaBr(faltaItem)}`;
     const linhaCabelo = r.cabeloInfo ? `Cabelo: ${r.cabeloInfo}` : "Sem cabelo";
     const obsEspecificaHtml = r.observacaoItem
       ? `<div class="obs-cabelo-box"><strong>Obs. deste cabelo:</strong> ${r.observacaoItem}</div>`
