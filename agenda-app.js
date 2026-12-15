@@ -1,3 +1,5 @@
+let valorPagoMinimoEdicao = 0;
+
 function isoData(ano, mes0, dia) {
   return `${ano}-${String(mes0 + 1).padStart(2, "0")}-${String(dia).padStart(2, "0")}`;
 }
@@ -46,26 +48,77 @@ function mascaraHora(el, recalc) {
   if (recalc) aoMudarSelecaoAgendamento();
 }
 
+function formatarStringValorInteligente(raw) {
+  let limpo = String(raw || "").replace(/[^0-9.,]/g, "");
+  if (!limpo) return "";
+  const ultimaVirg = limpo.lastIndexOf(",");
+  const ultimoPonto = limpo.lastIndexOf(".");
+  let sepDec = -1;
+  let charDec = "";
+
+  if (ultimaVirg >= 0) {
+    sepDec = ultimaVirg;
+    charDec = ",";
+  } else if (ultimoPonto >= 0 && (limpo.length - ultimoPonto - 1) <= 2) {
+    sepDec = ultimoPonto;
+    charDec = ".";
+  }
+
+  let parteIntStr = "";
+  let parteDecStr = "";
+
+  if (sepDec >= 0) {
+    parteIntStr = limpo.slice(0, sepDec).replace(/[.,]/g, "");
+    parteDecStr = limpo.slice(sepDec + 1).replace(/[.,]/g, "").slice(0, 2);
+  } else {
+    parteIntStr = limpo.replace(/[.,]/g, "");
+  }
+
+  if (!parteIntStr && sepDec >= 0) parteIntStr = "0";
+  const parteIntFormatada = parteIntStr.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  if (sepDec >= 0) {
+    return `${parteIntFormatada},${parteDecStr}`;
+  }
+  return parteIntFormatada;
+}
+
+function formatarEntradaValorInteligente(el) {
+  if (!el) return;
+  const formatado = formatarStringValorInteligente(el.value);
+  if (formatado !== el.value) el.value = formatado;
+}
+
 function sanitizarCampoValorInteligente(el) {
   sinalEditadoManual = true;
-  let v = el.value.replace(/[^0-9,]/g, "");
-  if (v !== el.value) el.value = v;
+  formatarEntradaValorInteligente(el);
 }
 
 function lerValorInteligenteReais(el) {
-  const raw = (el.value || "").trim();
+  const raw = (el?.value || "").trim();
   if (!raw) return null;
-  const limpoMilhar = raw.replace(/\.(?=\d{3}(\D|$))/g, "");
-  const partes = limpoMilhar.split(",").map(p => p.trim()).filter(p => p.length > 0);
-  if (!partes.length) return 0;
-  if (partes.length === 1) {
-    const n = parseFloat(partes[0]);
+  const limpo = raw.replace(/[^0-9.,]/g, "");
+  if (!limpo) return 0;
+
+  const ultimaVirg = limpo.lastIndexOf(",");
+  const ultimoPonto = limpo.lastIndexOf(".");
+  let sepIdx = -1;
+
+  if (ultimaVirg >= 0) {
+    sepIdx = ultimaVirg;
+  } else if (ultimoPonto >= 0 && (limpo.length - ultimoPonto - 1) <= 2) {
+    sepIdx = ultimoPonto;
+  }
+
+  if (sepIdx >= 0) {
+    const intPart = limpo.slice(0, sepIdx).replace(/[.,]/g, "");
+    const decPart = limpo.slice(sepIdx + 1).replace(/[.,]/g, "").slice(0, 2).padEnd(2, "0");
+    const n = parseFloat(`${intPart || "0"}.${decPart}`);
     return isNaN(n) ? 0 : Math.round(n * 100) / 100;
   }
-  const inteiro = parseFloat(partes[0].replace(/\D/g, "")) || 0;
-  const centavosStr = partes[1].replace(/\D/g, "").slice(0, 2).padEnd(2, "0");
-  const centavos = (parseInt(centavosStr, 10) || 0) / 100;
-  return Math.round((inteiro + centavos) * 100) / 100;
+
+  const intOnly = limpo.replace(/[.,]/g, "");
+  const n = parseFloat(intOnly || "0");
+  return isNaN(n) ? 0 : Math.round(n * 100) / 100;
 }
 
 function formatarMoedaBr(val) {
@@ -248,7 +301,7 @@ function garantirControlePagoIntegralmente() {
     inputExtra.placeholder = "Adicionar pago (ex: 50 ou 60)";
     inputExtra.style.flex = "1 1 160px";
     inputExtra.addEventListener("input", () => {
-      inputExtra.value = inputExtra.value.replace(/[^0-9,]/g, "");
+      formatarEntradaValorInteligente(inputExtra);
       atualizarResumoPagamentoAoVivo();
     });
 
@@ -309,12 +362,19 @@ function atualizarResumoPagamentoAoVivo() {
   const pagoAtual = pagoAtualCampo === null ? 0 : pagoAtualCampo;
   const extraDigitado = inputExtra ? (lerValorInteligenteReais(inputExtra) || 0) : 0;
 
+  const pagoEfetivoBase = (idxEdicaoAg >= 0 && valorPagoMinimoEdicao > 0)
+    ? Math.max(valorPagoMinimoEdicao, pagoAtual)
+    : pagoAtual;
+
   const pagoProjetado = (chk && chk.checked)
     ? totalBase
-    : Math.min(totalBase > 0 ? totalBase : (pagoAtual + extraDigitado), Math.max(0, Math.round((pagoAtual + extraDigitado) * 100) / 100));
+    : Math.min(totalBase > 0 ? totalBase : (pagoEfetivoBase + extraDigitado), Math.max(0, Math.round((pagoEfetivoBase + extraDigitado) * 100) / 100));
 
   const faltaReceber = Math.max(0, Math.round((totalBase - pagoProjetado) * 100) / 100);
-  lbl.textContent = `Total: R$ ${formatarMoedaBr(totalBase)} • Já pago: R$ ${formatarMoedaBr(pagoProjetado)} • Falta receber: R$ ${formatarMoedaBr(faltaReceber)}`;
+  const pisoTxt = (idxEdicaoAg >= 0 && valorPagoMinimoEdicao > 0)
+    ? ` • Mínimo já pago: R$ ${formatarMoedaBr(valorPagoMinimoEdicao)}`
+    : "";
+  lbl.textContent = `Total: R$ ${formatarMoedaBr(totalBase)} • Já pago: R$ ${formatarMoedaBr(pagoProjetado)} • Falta receber: R$ ${formatarMoedaBr(faltaReceber)}${pisoTxt}`;
 }
 
 function aplicarValorExtraPago() {
@@ -326,7 +386,7 @@ function aplicarValorExtraPago() {
 
   const extra = lerValorInteligenteReais(inputExtra) || 0;
   if (extra <= 0) {
-    alert("Informe quanto a cliente pagou a mais (ex.: 50 ou 60).");
+    alert("Informe quanto a cliente pagou a mais (ex.: 20, 30, 50 ou 60).");
     return;
   }
 
@@ -334,7 +394,11 @@ function aplicarValorExtraPago() {
   const regEmEdicao = (idxEdicaoAg >= 0 && est.registros[idxEdicaoAg]) ? est.registros[idxEdicaoAg] : null;
   const totalBase = info.valorTotal > 0 ? info.valorTotal : (Number(regEmEdicao?.valorTotal) || 0);
   const pagoAtual = lerValorInteligenteReais(inputSinal) || 0;
-  let novoPago = Math.round((pagoAtual + extra) * 100) / 100;
+  const baseSoma = (idxEdicaoAg >= 0 && valorPagoMinimoEdicao > 0)
+    ? Math.max(valorPagoMinimoEdicao, pagoAtual)
+    : pagoAtual;
+
+  let novoPago = Math.round((baseSoma + extra) * 100) / 100;
 
   if (totalBase > 0 && novoPago >= totalBase) {
     novoPago = totalBase;
@@ -343,8 +407,12 @@ function aplicarValorExtraPago() {
     chk.checked = false;
   }
 
+  if (idxEdicaoAg >= 0 && novoPago > valorPagoMinimoEdicao) {
+    valorPagoMinimoEdicao = novoPago;
+  }
+
   sinalEditadoManual = true;
-  inputSinal.value = String(novoPago).replace(".", ",");
+  inputSinal.value = formatarMoedaBr(novoPago);
   inputExtra.value = "";
   atualizarResumoPagamentoAoVivo();
 }
@@ -359,14 +427,17 @@ function aoMudarPagoIntegralmente() {
   if (chk && chk.checked) {
     sinalEditadoManual = true;
     if (inputSinal) {
-      inputSinal.value = String(totalRef).replace(".", ",");
+      inputSinal.value = formatarMoedaBr(totalRef);
     }
   } else if (inputSinal) {
     const sinalPadrao = regEmEdicao
-      ? Math.min(totalRef > 0 ? totalRef : 999999, Number(regEmEdicao.valorSinalPago) || Math.round(totalRef * 0.5 * 100) / 100)
+      ? Math.max(
+          valorPagoMinimoEdicao,
+          Math.min(totalRef > 0 ? totalRef : 999999, Number(regEmEdicao.valorSinalPago) || Math.round(totalRef * 0.5 * 100) / 100)
+        )
       : info.sinal50;
     sinalEditadoManual = true;
-    inputSinal.value = String(sinalPadrao).replace(".", ",");
+    inputSinal.value = formatarMoedaBr(sinalPadrao);
   }
   aoMudarSelecaoAgendamento();
 }
@@ -387,20 +458,24 @@ function aoMudarSelecaoAgendamento() {
   const inputSinal = document.getElementById("agSinalPago");
   if (inputSinal) {
     if (chk && chk.checked) {
-      inputSinal.value = String(info.valorTotal).replace(".", ",");
+      inputSinal.value = formatarMoedaBr(info.valorTotal);
     } else if (!sinalEditadoManual) {
-      inputSinal.value = String(info.sinal50).replace(".", ",");
+      inputSinal.value = formatarMoedaBr(info.sinal50);
     }
   }
   atualizarResumoPagamentoAoVivo();
 }
 
 function aplicarSinal50TotalAutomatico() {
+  const info = calcularResumoAgendamentoAtual();
+  if (idxEdicaoAg >= 0 && valorPagoMinimoEdicao > info.sinal50) {
+    alert(`Não é permitido diminuir o valor já pago (R$ ${formatarMoedaBr(valorPagoMinimoEdicao)}). Você pode apenas somar mais valor.`);
+    return;
+  }
   const chk = garantirControlePagoIntegralmente();
   if (chk) chk.checked = false;
   sinalEditadoManual = false;
-  const info = calcularResumoAgendamentoAtual();
-  document.getElementById("agSinalPago").value = String(info.sinal50).replace(".", ",");
+  document.getElementById("agSinalPago").value = formatarMoedaBr(info.sinal50);
   aoMudarSelecaoAgendamento();
 }
 
@@ -436,6 +511,7 @@ function abrirFormNovoAg() {
     renderTudo();
   }
   idxEdicaoAg = -1;
+  valorPagoMinimoEdicao = 0;
   terminoEditadoManual = false;
   sinalEditadoManual = false;
   document.getElementById("tituloFormAg").textContent = "Novo Agendamento";
@@ -455,6 +531,7 @@ function abrirFormNovoAg() {
 
 function fecharFormAg() {
   idxEdicaoAg = -1;
+  valorPagoMinimoEdicao = 0;
   terminoEditadoManual = false;
   sinalEditadoManual = false;
   const chk = document.getElementById("agPagoIntegralmente");
@@ -533,8 +610,19 @@ function confirmarAgendamento() {
   const inputExtra = document.getElementById("agValorExtraPago");
   const extraDigitado = inputExtra ? (lerValorInteligenteReais(inputExtra) || 0) : 0;
 
+  if (extraDigitado < 0) {
+    alert("Não é permitido diminuir o valor já pago na agenda.");
+    return;
+  }
+
   const valorTotalFinal = info.valorTotal > 0 ? info.valorTotal : (Number(anteriorEdit?.valorTotal) || 0);
   let pagoFinal = lidoCampo === null ? info.sinal50 : lidoCampo;
+
+  if (idxEdicaoAg >= 0 && valorPagoMinimoEdicao > 0 && pagoFinal < valorPagoMinimoEdicao) {
+    alert(`Não é permitido diminuir o valor já pago (R$ ${formatarMoedaBr(valorPagoMinimoEdicao)}). O valor mínimo já registrado foi mantido.`);
+    pagoFinal = valorPagoMinimoEdicao;
+  }
+
   if (extraDigitado > 0) {
     pagoFinal = Math.round((pagoFinal + extraDigitado) * 100) / 100;
   }
@@ -569,7 +657,7 @@ function confirmarAgendamento() {
     valorSinalPago: pagoFinal,
     sinalPago: pagoFinal > 0,
     pagoIntegralmente: pagoIntegral,
-    origem: "MOBILE_WEB"
+    origem: "AGENDA_WEB"
   };
 
   if (idxEdicaoAg >= 0 && est.registros[idxEdicaoAg]) {
@@ -655,10 +743,12 @@ function editarAg(idx) {
   const totalReg = Number(r.valorTotal) || 0;
   const sinalReg = Number(r.valorSinalPago) || (r.sinalPago ? Math.round(totalReg * 0.5 * 100) / 100 : 0);
   const estaPagoIntegral = Boolean(r.pagoIntegralmente || (totalReg > 0 && sinalReg >= totalReg));
+  valorPagoMinimoEdicao = estaPagoIntegral ? totalReg : sinalReg;
+
   if (chk) chk.checked = estaPagoIntegral;
 
   const valorCampo = estaPagoIntegral ? totalReg : sinalReg;
-  document.getElementById("agSinalPago").value = String(valorCampo).replace(".", ",");
+  document.getElementById("agSinalPago").value = formatarMoedaBr(valorCampo);
 
   const posCli = est.clientes.findIndex(c => normTxt(c.nome) === normTxt(r.cliente));
   if (posCli >= 0) document.getElementById("agCliente").value = String(posCli);
@@ -672,21 +762,26 @@ function editarAg(idx) {
   document.getElementById("formAg").classList.remove("oculto");
 }
 
+function registroEstaPagoIntegralmenteAtivo(r) {
+  if (!r || r.concluido) return false;
+  if (r.pagoIntegralmente) return true;
+  const total = Number(r.valorTotal) || 0;
+  const pago = Number(r.valorSinalPago) || 0;
+  return total > 0 && pago >= total;
+}
+
 function obterValorRecebidoRegistro(r) {
   if (!r) return 0;
   const total = Number(r.valorTotal) || 0;
-  if (r.concluido) return total;
+  if (r.concluido || registroEstaPagoIntegralmenteAtivo(r)) return total;
   const sinalInformado = Number(r.valorSinalPago) || 0;
-  if (r.pagoIntegralmente) {
-    return total > 0 ? total : sinalInformado;
-  }
   if (sinalInformado > 0) return Math.min(total > 0 ? total : sinalInformado, sinalInformado);
   if (r.sinalPago) return Math.round(total * 0.5 * 100) / 100;
   return 0;
 }
 
 function obterRestanteReceberRegistro(r) {
-  if (!r || r.concluido || r.pagoIntegralmente) return 0;
+  if (!r || r.concluido || registroEstaPagoIntegralmenteAtivo(r)) return 0;
   const total = Number(r.valorTotal) || 0;
   const recebido = obterValorRecebidoRegistro(r);
   return Math.max(0, Math.round((total - recebido) * 100) / 100);
@@ -1065,8 +1160,10 @@ function excluirEstoque(idx) {
 }
 
 function calcularTotalSinaisRegistrados() {
-  const sinaisAtivos = est.registros.reduce((acc, r) => acc + obterValorRecebidoRegistro(r), 0);
-  return Math.round(sinaisAtivos * 100) / 100;
+  const sinaisPendentes = est.registros
+    .filter(r => !r.concluido && !registroEstaPagoIntegralmenteAtivo(r))
+    .reduce((acc, r) => acc + obterValorRecebidoRegistro(r), 0);
+  return Math.round(sinaisPendentes * 100) / 100;
 }
 
 function calcularTotalRecebidoEmCaixa() {
@@ -1094,17 +1191,19 @@ function calcularSaldoCaixa() {
 }
 
 function movimentarCaixa(sinal) {
-  const val = lerValorInteligenteReais(document.getElementById("caixaMovValor"));
+  const elMov = document.getElementById("caixaMovValor");
+  const val = lerValorInteligenteReais(elMov);
   if (!val || val <= 0) { alert("Informe um valor maior que zero."); return; }
   est.ajusteCaixa = Math.round(((Number(est.ajusteCaixa) || 0) + (sinal * val)) * 100) / 100;
-  document.getElementById("caixaMovValor").value = "";
+  elMov.value = "";
   document.getElementById("caixaMovDesc").value = "";
   renderTudo();
   persistirTudo();
 }
 
 function definirSaldoCaixa() {
-  const lido = lerValorInteligenteReais(document.getElementById("caixaDefinirValor"));
+  const elDef = document.getElementById("caixaDefinirValor");
+  const lido = lerValorInteligenteReais(elDef);
   const alvo = lido === null ? 0 : lido;
   const baseRecebida = calcularTotalRecebidoEmCaixa();
   est.ajusteCaixa = Math.round((alvo - baseRecebida) * 100) / 100;
@@ -1234,8 +1333,9 @@ function renderTudo() {
   document.getElementById("listaAgDia").innerHTML = agsDia.length ? agsDia.map(r => {
     const sinal = obterValorRecebidoRegistro(r);
     const faltaItem = obterRestanteReceberRegistro(r);
-    const statusPag = r.pagoIntegralmente
-      ? " • Pago integralmente"
+    const pagoIntegralAtivo = registroEstaPagoIntegralmenteAtivo(r);
+    const statusPag = pagoIntegralAtivo
+      ? " • Pago integralmente (no caixa)"
       : ` • Falta: R$ ${formatarMoedaBr(faltaItem)}`;
     const linhaCabelo = r.cabeloInfo ? `Cabelo: ${r.cabeloInfo}` : "Sem cabelo";
     const obsEspecificaHtml = r.observacaoItem
@@ -1247,7 +1347,7 @@ function renderTudo() {
           <div class="card-tit">${r.horaInicio}–${r.horaTermino || ""} • ${r.cliente}</div>
           <div class="card-tit" style="color:var(--ouro-brilho);">R$ ${formatarMoedaBr(r.valorTotal)}</div>
         </div>
-        <div class="card-sub">${r.servico} • Sinal Pago: R$ ${formatarMoedaBr(sinal)}${statusPag} • Dif: ${r.dificuldadeCabelo || "Medio"}</div>
+        <div class="card-sub">${r.servico} • Pago: R$ ${formatarMoedaBr(sinal)}${statusPag} • Dif: ${r.dificuldadeCabelo || "Medio"}</div>
         <div class="card-sub">${linhaCabelo}</div>
         ${obsEspecificaHtml}
         <div class="card-acoes">
