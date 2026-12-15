@@ -174,12 +174,26 @@
 
             <div class="campo">
               <div class="box-topo">
-                <label for="agSinalPago">Pagamento Sinal (50% Total Cabelo + Jumbo)</label>
+                <label for="agSinalPago">Pagamento Sinal / Valor Já Pago (R$)</label>
                 <span class="card-sub" id="resumoCalculoAg">Total: R$ 0,00 • 50%: R$ 0,00</span>
               </div>
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                <input id="agSinalPago" style="flex:1; min-width:120px;" type="text" inputmode="decimal" value="0" placeholder="Ex: 2, 10,12 ou 20,12" oninput="sanitizarCampoValorInteligente(this)" />
+                <input id="agSinalPago" style="flex:1; min-width:120px;" type="text" inputmode="decimal" value="0" placeholder="Ex: 2, 10,12 ou 20,12" oninput="sanitizarCampoValorInteligente(this); atualizarResumoPagamentoAoVivo()" />
                 <button type="button" class="btn btn-sec btn-sm" onclick="aplicarSinal50TotalAutomatico()">50% Total</button>
+              </div>
+
+              <div id="agPagamentoExtraPainel" style="margin-top:8px; padding:8px 10px; border-radius:8px; border:1px solid rgba(212, 175, 55, 0.35); background:rgba(212, 175, 55, 0.05);">
+                <div id="agResumoPagamentoDetalhe" style="font-size:0.85em; color:var(--ouro-brilho, #d4af37); font-weight:600; margin-bottom:8px;">
+                  Total: R$ 0,00 • Já pago: R$ 0,00 • Falta receber: R$ 0,00
+                </div>
+                <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                  <input type="text" id="agValorExtraPago" inputmode="decimal" placeholder="Adicionar pago (ex: 50, 60 ou 100)" style="flex:1 1 160px;" oninput="this.value=this.value.replace(/[^0-9,]/g,''); atualizarResumoPagamentoAoVivo()" />
+                  <button type="button" class="btn btn-ok btn-sm" onclick="aplicarValorExtraPago()">+ Somar ao Pago</button>
+                  <label id="agPagoIntegralmenteWrap" style="display:flex; align-items:center; gap:6px; cursor:pointer; color:var(--ouro-brilho, #d4af37); font-weight:600; font-size:0.88em;">
+                    <input type="checkbox" id="agPagoIntegralmente" onchange="aoMudarPagoIntegralmente()" />
+                    <span>Pago integralmente (mantém na agenda)</span>
+                  </label>
+                </div>
               </div>
             </div>
 
@@ -380,7 +394,7 @@
       <section id="aba-financeiro" class="aba oculto">
         <div class="box">
           <div class="box-titulo">Caixa &amp; Financeiro</div>
-          <div class="resumo-2">
+          <div class="resumo-3">
             <div class="stat">
               <div class="stat-lbl">Saldo Atual do Caixa</div>
               <div class="stat-val" id="caixaSaldoAtual">R$ 0,00</div>
@@ -388,6 +402,10 @@
             <div class="stat">
               <div class="stat-lbl">Sinais Registrados</div>
               <div class="stat-val" id="caixaSinaisTotal">R$ 0,00</div>
+            </div>
+            <div class="stat" id="caixaRestanteBox" style="border:1px solid var(--ouro-brilho, #d4af37); background:rgba(212, 175, 55, 0.08);">
+              <div class="stat-lbl" style="color:var(--ouro-brilho, #d4af37);">Restante a Receber</div>
+              <div class="stat-val" id="caixaRestanteReceber" style="color:var(--ouro-brilho, #d4af37);">R$ 0,00</div>
             </div>
           </div>
 
