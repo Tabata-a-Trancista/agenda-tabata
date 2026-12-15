@@ -54,14 +54,11 @@ function formatarStringValorInteligente(raw) {
   const ultimaVirg = limpo.lastIndexOf(",");
   const ultimoPonto = limpo.lastIndexOf(".");
   let sepDec = -1;
-  let charDec = "";
 
   if (ultimaVirg >= 0) {
     sepDec = ultimaVirg;
-    charDec = ",";
   } else if (ultimoPonto >= 0 && (limpo.length - ultimoPonto - 1) <= 2) {
     sepDec = ultimoPonto;
-    charDec = ".";
   }
 
   let parteIntStr = "";
@@ -371,10 +368,7 @@ function atualizarResumoPagamentoAoVivo() {
     : Math.min(totalBase > 0 ? totalBase : (pagoEfetivoBase + extraDigitado), Math.max(0, Math.round((pagoEfetivoBase + extraDigitado) * 100) / 100));
 
   const faltaReceber = Math.max(0, Math.round((totalBase - pagoProjetado) * 100) / 100);
-  const pisoTxt = (idxEdicaoAg >= 0 && valorPagoMinimoEdicao > 0)
-    ? ` • Mínimo já pago: R$ ${formatarMoedaBr(valorPagoMinimoEdicao)}`
-    : "";
-  lbl.textContent = `Total: R$ ${formatarMoedaBr(totalBase)} • Já pago: R$ ${formatarMoedaBr(pagoProjetado)} • Falta receber: R$ ${formatarMoedaBr(faltaReceber)}${pisoTxt}`;
+  lbl.textContent = `Total: R$ ${formatarMoedaBr(totalBase)} • Já pago: R$ ${formatarMoedaBr(pagoProjetado)} • Falta receber: R$ ${formatarMoedaBr(faltaReceber)}`;
 }
 
 function aplicarValorExtraPago() {
@@ -726,7 +720,7 @@ function editarAg(idx) {
   document.getElementById("agObsItem").value = r.observacaoItem || "";
 
   if (srv && servicoExigeJumbo(srv) && r.cabeloInfo) {
-    const matchPct = /\((\d+)\s*pct\)/i.exec(r.cabeloInfo);
+    const matchPct = /\((\d+)\s*pct\)/i.test(r.cabeloInfo);
     const qtdPct = matchPct ? parseInt(matchPct[1], 10) : 1;
     const nomeCab = r.cabeloInfo.replace(/\s*\(\d+\s*pct\)\s*$/i, "").trim();
     const posCab = est.estoque.findIndex(it => normTxt(it.nome) === normTxt(nomeCab) || normTxt(it.nome).includes(normTxt(nomeCab)));
