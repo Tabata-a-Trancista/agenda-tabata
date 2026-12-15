@@ -178,7 +178,7 @@
                 <span class="card-sub" id="resumoCalculoAg">Total: R$ 0,00 • 50%: R$ 0,00</span>
               </div>
               <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                <input id="agSinalPago" style="flex:1; min-width:120px;" type="text" inputmode="decimal" value="0" placeholder="Ex: 2, 10,12 ou 20,12" oninput="sanitizarCampoValorInteligente(this); atualizarResumoPagamentoAoVivo()" />
+                <input id="agSinalPago" style="flex:1; min-width:120px;" type="text" inputmode="decimal" value="0" placeholder="Ex: 2, 10,12 ou 1.250,50" oninput="sanitizarCampoValorInteligente(this); atualizarResumoPagamentoAoVivo()" />
                 <button type="button" class="btn btn-sec btn-sm" onclick="aplicarSinal50TotalAutomatico()">50% Total</button>
               </div>
 
@@ -187,7 +187,7 @@
                   Total: R$ 0,00 • Já pago: R$ 0,00 • Falta receber: R$ 0,00
                 </div>
                 <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-                  <input type="text" id="agValorExtraPago" inputmode="decimal" placeholder="Adicionar pago (ex: 50, 60 ou 100)" style="flex:1 1 160px;" oninput="this.value=this.value.replace(/[^0-9,]/g,''); atualizarResumoPagamentoAoVivo()" />
+                  <input type="text" id="agValorExtraPago" inputmode="decimal" placeholder="Adicionar pago (ex: 50, 60 ou 100)" style="flex:1 1 160px;" oninput="formatarEntradaValorInteligente(this); atualizarResumoPagamentoAoVivo()" />
                   <button type="button" class="btn btn-ok btn-sm" onclick="aplicarValorExtraPago()">+ Somar ao Pago</button>
                   <label id="agPagoIntegralmenteWrap" style="display:flex; align-items:center; gap:6px; cursor:pointer; color:var(--ouro-brilho, #d4af37); font-weight:600; font-size:0.88em;">
                     <input type="checkbox" id="agPagoIntegralmente" onchange="aoMudarPagoIntegralmente()" />
@@ -412,7 +412,7 @@
           <div class="row-2">
             <div class="campo">
               <label>Definir Saldo do Caixa (R$)</label>
-              <input id="caixaDefinirValor" type="number" value="0" />
+              <input id="caixaDefinirValor" type="text" inputmode="decimal" value="0,00" placeholder="Ex: 1.250,50 ou 32.000,00" oninput="formatarEntradaValorInteligente(this)" />
             </div>
             <div class="campo">
               <label>Ações do Caixa</label>
@@ -426,7 +426,7 @@
           <div class="row-2">
             <div class="campo">
               <label>Valor Movimento (R$)</label>
-              <input id="caixaMovValor" type="number" min="0" placeholder="0" />
+              <input id="caixaMovValor" type="text" inputmode="decimal" placeholder="Ex: 50,00 ou 1.200,50" oninput="formatarEntradaValorInteligente(this)" />
             </div>
             <div class="campo">
               <label>Descrição</label>
