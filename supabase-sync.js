@@ -27,6 +27,15 @@ function obterDataSistemaReal() {
   };
 }
 
+function obterChaveAnoMesAtual() {
+  const h = obterDataSistemaReal();
+  return `${h.ano}-${String(h.mes0 + 1).padStart(2, "0")}`;
+}
+
+function ehDataISOValida(dataStr) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(String(dataStr || "").trim());
+}
+
 function ehDiaPassadoNoMes(ano, mes0, dia) {
   const hoje = obterDataSistemaReal();
   return ano === hoje.ano && mes0 === hoje.mes0 && dia < hoje.dia;
@@ -402,12 +411,42 @@ function mesclarAgendamentosSemDuplicar(listaA, listaB) {
   return unicos;
 }
 
+function sincronizarPeriodoCalendarioComSistema(estadoAlvo) {
+  if (!estadoAlvo || typeof estadoAlvo !== "object") return estadoAlvo;
+  const hoje = obterDataSistemaReal();
+  const chaveAtual = obterChaveAnoMesAtual();
+
+  const anoAnterior = Number(estadoAlvo.anoAtual);
+  const mesAnterior = Number(estadoAlvo.mesSelecionado);
+  const tinhaPeriodoAnterior = !isNaN(anoAnterior) && !isNaN(mesAnterior);
+  const chaveAnterior = tinhaPeriodoAnterior
+    ? `${anoAnterior}-${String(mesAnterior + 1).padStart(2, "0")}`
+    : chaveAtual;
+
+  if (chaveAnterior !== chaveAtual) {
+    estadoAlvo.anoAtual = hoje.ano;
+    estadoAlvo.mesSelecionado = hoje.mes0;
+    estadoAlvo.diaSelecionado = hoje.dia;
+  } else {
+    estadoAlvo.anoAtual = hoje.ano;
+    if (typeof estadoAlvo.mesSelecionado !== "number") {
+      estadoAlvo.mesSelecionado = hoje.mes0;
+    }
+    if (typeof estadoAlvo.diaSelecionado !== "number") {
+      estadoAlvo.diaSelecionado = hoje.dia;
+    }
+  }
+  estadoAlvo.ultimoAnoMesSistema = chaveAtual;
+  return estadoAlvo;
+}
+
 function estadoInicial() {
   const hoje = obterDataSistemaReal();
   return {
     anoAtual: hoje.ano,
     mesSelecionado: hoje.mes0,
     diaSelecionado: hoje.dia,
+    ultimoAnoMesSistema: obterChaveAnoMesAtual(),
     ajusteCaixa: 0,
     credenciais: {
       usuario: "Tábata",
@@ -433,13 +472,9 @@ let est = (() => {
     const raw = localStorage.getItem(CHAVE_LOCAL);
     if (!raw) return base;
     const parsed = JSON.parse(raw);
-    const hoje = obterDataSistemaReal();
-    return {
+    const combinado = {
       ...base,
       ...parsed,
-      anoAtual: hoje.ano,
-      mesSelecionado: typeof parsed.mesSelecionado === "number" ? parsed.mesSelecionado : hoje.mes0,
-      diaSelecionado: typeof parsed.diaSelecionado === "number" ? parsed.diaSelecionado : hoje.dia,
       clientes: deduplicarClientes(parsed.clientes),
       registros: mesclarAgendamentosSemDuplicar(parsed.registros, []),
       servicos: Array.isArray(parsed.servicos) ? parsed.servicos.map(normalizarServicoRemoto).filter(Boolean) : [],
@@ -449,6 +484,7 @@ let est = (() => {
         ...(parsed.credenciais || {})
       }
     };
+    return sincronizarPeriodoCalendarioComSistema(combinado);
   } catch {
     return base;
   }
@@ -463,6 +499,9 @@ let sinalEditadoManual = false;
 let timerSyncBackground = null;
 let syncEmAndamento = false;
 let syncPendente = false;
+let downloadEmAndamento = false;
+let _intervaloAutoSync = null;
+let _autoSyncRodando = false;
 
 function headersSupa(extra = {}) {
   const headers = {
@@ -549,6 +588,7 @@ async function salvarCredencialNoBanco(novoU, novaS) {
 function aplicarTelaLogin() {
   const telaLogin = document.getElementById("telaLogin");
   const appPrincipal = document.getElementById("appPrincipal");
+  sincronizarPeriodoCalendarioComSistema(est);
   if (autenticadoNestaSessao) {
     telaLogin.classList.add("oculto");
     appPrincipal.classList.remove("oculto");
@@ -706,7 +746,7 @@ async function enviarClientesParaSupabase() {
 
 async function enviarAgendamentosParaSupabase() {
   const itens = mesclarAgendamentosSemDuplicar(est.registros, [])
-    .filter(r => r.data && r.cliente && !r.concluido);
+    .filter(r => r.data && ehDataISOValida(r.data) && r.cliente && !r.concluido);
   est.registros = itens;
 
   let existentesNoBanco = [];
@@ -782,7 +822,7 @@ async function enviarEstoqueParaSupabase() {
 }
 
 async function enviarDiasParaSupabase() {
-  const entries = Object.entries(est.diasInfo || {}).filter(([data]) => Boolean(data));
+  const entries = Object.entries(est.diasInfo || {}).filter(([data]) => ehDataISOValida(data));
   if (!entries.length) return;
   const linhas = entries.map(([data, info]) => ({
     data,
@@ -882,6 +922,7 @@ async function buscarFeitosDiretoDoBanco() {
 }
 
 async function salvarEstadoSemAgendamentosFantasma() {
+  sincronizarPeriodoCalendarioComSistema(est);
   est.clientes = deduplicarClientes(est.clientes);
   est.registros = mesclarAgendamentosSemDuplicar(est.registros, []).filter(r => !r.concluido);
   const { feitosHistorico, credenciais, ...dadosSemFeitos } = est;
@@ -897,6 +938,10 @@ async function salvarEstadoSemAgendamentosFantasma() {
 
 async function enviarSupabase() {
   if (syncEmAndamento) {
+    syncPendente = true;
+    return;
+  }
+  if (downloadEmAndamento) {
     syncPendente = true;
     return;
   }
@@ -1039,7 +1084,7 @@ async function buscarDiasDiretoDoBanco() {
       if (Array.isArray(rows) && rows.length > 0) {
         const mapa = {};
         rows.forEach(r => {
-          if (r.data) {
+          if (r.data && ehDataISOValida(r.data)) {
             mapa[r.data] = {
               fechado: Boolean(r.fechado_manual),
               obs: r.observacao || ""
@@ -1077,10 +1122,36 @@ function jaEstaConcluidoNoHistorico(item) {
   );
 }
 
+function temMudancaVisualSignificativa(antes, depois) {
+  const countFeitosA = (antes.feitosHistorico || []).length;
+  const countFeitosB = (depois.feitosHistorico || []).length;
+  if (countFeitosA !== countFeitosB) return true;
+
+  const countAgA = (antes.registros || []).length;
+  const countAgB = (depois.registros || []).length;
+  if (countAgA !== countAgB) return true;
+
+  if (Number(antes.ajusteCaixa || 0) !== Number(depois.ajusteCaixa || 0)) return true;
+
+  const chavesFeitosA = (antes.feitosHistorico || []).map(gerarChaveUnicaFeito).sort().join("|");
+  const chavesFeitosB = (depois.feitosHistorico || []).map(gerarChaveUnicaFeito).sort().join("|");
+  if (chavesFeitosA !== chavesFeitosB) return true;
+
+  const resumoAgA = (antes.registros || []).map(r => `${r.data}|${r.horaInicio}|${r.cliente}|${r.valorTotal}|${r.valorSinalPago}|${r.pagoIntegralmente}`).sort().join(";");
+  const resumoAgB = (depois.registros || []).map(r => `${r.data}|${r.horaInicio}|${r.cliente}|${r.valorTotal}|${r.valorSinalPago}|${r.pagoIntegralmente}`).sort().join(";");
+  return resumoAgA !== resumoAgB;
+}
+
 async function baixarSupabase() {
+  if (downloadEmAndamento) return;
+  downloadEmAndamento = true;
   try {
     const feitosLocais = mesclarFeitosSemDuplicar(est.feitosHistorico, []);
     const ativosLocaisAntes = Array.isArray(est.registros) ? est.registros.filter(r => !r.concluido) : [];
+    const mesSelecionadoAnterior = est.mesSelecionado;
+    const diaSelecionadoAnterior = est.diaSelecionado;
+    const ultimoMesSistemaAnterior = est.ultimoAnoMesSistema;
+
     let registrosDoEstado = [];
     let clientesDoEstado = [];
 
@@ -1091,7 +1162,6 @@ async function baixarSupabase() {
       const rows = await res.json();
       if (Array.isArray(rows) && rows[0] && rows[0].dados) {
         const base = estadoInicial();
-        const hoje = obterDataSistemaReal();
         const rem = rows[0].dados;
         registrosDoEstado = Array.isArray(rem.registros)
           ? rem.registros.map(normalizarAgendamentoRemoto).filter(Boolean)
@@ -1101,7 +1171,6 @@ async function baixarSupabase() {
         est = {
           ...base,
           ...rem,
-          anoAtual: hoje.ano,
           clientes: clientesDoEstado.length ? clientesDoEstado : deduplicarClientes(est.clientes),
           servicos: Array.isArray(rem.servicos) ? rem.servicos.map(normalizarServicoRemoto).filter(Boolean) : est.servicos,
           feitosHistorico: feitosLocais,
@@ -1111,6 +1180,13 @@ async function baixarSupabase() {
             ...(rem.credenciais || {})
           }
         };
+
+        const chaveAtual = obterChaveAnoMesAtual();
+        if (ultimoMesSistemaAnterior === chaveAtual) {
+          if (typeof mesSelecionadoAnterior === "number") est.mesSelecionado = mesSelecionadoAnterior;
+          if (typeof diaSelecionadoAnterior === "number") est.diaSelecionado = diaSelecionadoAnterior;
+        }
+        sincronizarPeriodoCalendarioComSistema(est);
       }
     }
 
@@ -1170,11 +1246,27 @@ async function baixarSupabase() {
     }
 
     if (diasRem) est.diasInfo = { ...(est.diasInfo || {}), ...diasRem };
+    sincronizarPeriodoCalendarioComSistema(est);
 
     try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
-    if (autenticadoNestaSessao && document.getElementById("formAg").classList.contains("oculto") && typeof renderTudo === "function") {
+
+    const estadoPosDownload = {
+      feitosHistorico: est.feitosHistorico,
+      registros: est.registros,
+      ajusteCaixa: est.ajusteCaixa
+    };
+    const estadoPreDownload = {
+      feitosHistorico: feitosLocais,
+      registros: ativosLocaisAntes,
+      ajusteCaixa: est.ajusteCaixa
+    };
+
+    const formAgEl = document.getElementById("formAg");
+    const formFechado = !formAgEl || formAgEl.classList.contains("oculto");
+    if (autenticadoNestaSessao && formFechado && typeof renderTudo === "function" && temMudancaVisualSignificativa(estadoPreDownload, estadoPosDownload)) {
       renderTudo();
     }
+
     const elSync = document.getElementById("statusSync");
     if (elSync && (typeof tocandoMusica === "undefined" || !tocandoMusica)) {
       elSync.textContent = `Sincronizado (${est.servicos.length} variações)`;
@@ -1183,6 +1275,12 @@ async function baixarSupabase() {
     const elSync = document.getElementById("statusSync");
     if (elSync && (typeof tocandoMusica === "undefined" || !tocandoMusica)) {
       elSync.textContent = "Modo local";
+    }
+  } finally {
+    downloadEmAndamento = false;
+    if (syncPendente && !syncEmAndamento) {
+      syncPendente = false;
+      enviarSupabase();
     }
   }
 }
@@ -1193,6 +1291,7 @@ async function sincronizarAgora() {
 }
 
 function persistirTudo() {
+  sincronizarPeriodoCalendarioComSistema(est);
   est.clientes = deduplicarClientes(est.clientes);
   est.registros = mesclarAgendamentosSemDuplicar(est.registros, []).filter(r => !r.concluido);
   try {
@@ -1201,5 +1300,47 @@ function persistirTudo() {
   if (timerSyncBackground) clearTimeout(timerSyncBackground);
   timerSyncBackground = setTimeout(() => {
     enviarSupabase();
-  }, 250);
+  }, 200);
 }
+
+async function executarAutoSyncSilencioso() {
+  if (_autoSyncRodando || syncEmAndamento || downloadEmAndamento) return;
+  if (typeof autenticadoNestaSessao !== "undefined" && !autenticadoNestaSessao) return;
+  const formAg = document.getElementById("formAg");
+  if (formAg && !formAg.classList.contains("oculto")) return;
+
+  sincronizarPeriodoCalendarioComSistema(est);
+
+  _autoSyncRodando = true;
+  try {
+    await baixarSupabase();
+  } finally {
+    _autoSyncRodando = false;
+  }
+}
+
+function iniciarSincronizacaoAutomaticaBidirecional(intervaloMs = 15000) {
+  if (_intervaloAutoSync) clearInterval(_intervaloAutoSync);
+
+  _intervaloAutoSync = setInterval(() => {
+    executarAutoSyncSilencioso().catch(() => {});
+  }, intervaloMs);
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      executarAutoSyncSilencioso().catch(() => {});
+    }
+  });
+
+  window.addEventListener("focus", () => {
+    executarAutoSyncSilencioso().catch(() => {});
+  });
+}
+
+(function ativarAutoSyncAoCarregar() {
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => iniciarSincronizacaoAutomaticaBidirecional(15000));
+  } else {
+    iniciarSincronizacaoAutomaticaBidirecional(15000);
+  }
+})();
