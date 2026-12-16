@@ -239,6 +239,17 @@ function garantirControlesEstoqueDetalhado() {
   }
 }
 
+function atualizarVisibilidadeCamposBaseAvulso() {
+  const selBase = document.getElementById("agBaseItemIdx");
+  const boxAvulso = document.getElementById("agBaseAvulsoBox");
+  if (!selBase || !boxAvulso) return;
+  if (selBase.value === "novo") {
+    boxAvulso.classList.remove("oculto");
+  } else {
+    boxAvulso.classList.add("oculto");
+  }
+}
+
 function garantirBlocosMateriaisAgendamento() {
   const selCab = document.getElementById("agCabelo");
   const selQtd = document.getElementById("agQtdPct");
@@ -255,15 +266,23 @@ function garantirBlocosMateriaisAgendamento() {
     baseBox.style.background = "rgba(212, 175, 55, 0.05)";
     baseBox.innerHTML = `
       <div style="font-weight:700;font-size:0.88em;color:var(--ouro-brilho, #d4af37);margin-bottom:6px;">
-        Material Base do Cabelo (Incluso no valor • Baixa automática)
+        Material Base do Cabelo (Incluso no valor • Liberado para incluir/editar na hora)
       </div>
       <div id="agInfoModeloBase" style="font-size:0.8em;opacity:0.88;margin-bottom:6px;"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-        <select id="agBaseItemIdx" style="flex:2 1 180px;" onchange="aoMudarSelecaoAgendamento()">
-          <option value="-1">Sem material base</option>
+        <select id="agBaseItemIdx" style="flex:2 1 180px;">
+          <option value="-1">Sem material base incluso</option>
+          <option value="novo">+ Digitar / Incluir Jumbo ou Fibra na hora</option>
         </select>
         <input type="number" id="agBaseQtd" min="1" value="1" style="width:82px;" onchange="aoMudarSelecaoAgendamento()" oninput="aoMudarSelecaoAgendamento()">
         <span style="font-size:0.82em;">pct (incluso)</span>
+      </div>
+      <div id="agBaseAvulsoBox" class="oculto" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));gap:6px;margin-top:8px;">
+        <select id="agBaseAvulsoCat" onchange="aoMudarSelecaoAgendamento()">
+          <option value="Jumbo">Categoria: Jumbo</option>
+          <option value="Fibra">Categoria: Fibra</option>
+        </select>
+        <input type="text" id="agBaseAvulsoNome" placeholder="Modelo / Cor / Tam (ex: Jumbo Preto #1 60cm)" oninput="aoMudarSelecaoAgendamento()">
       </div>
     `;
 
@@ -290,64 +309,78 @@ function garantirBlocosMateriaisAgendamento() {
     const paiQtd = selQtd.closest(".campo, .form-grupo, div");
     if (paiQtd && paiQtd !== paiCab) paiQtd.style.display = "none";
   }
+
+  const selBase = document.getElementById("agBaseItemIdx");
+  if (selBase && !selBase.dataset.listenerBound) {
+    selBase.dataset.listenerBound = "1";
+    selBase.addEventListener("change", () => {
+      atualizarVisibilidadeCamposBaseAvulso();
+      aoMudarSelecaoAgendamento();
+    });
+  }
 }
 
-function popularOpcoesMaterialBaseSelect(regras, itemSelecionadoNome = "") {
+function popularOpcoesMaterialBaseSelect(regras, itemSelecionadoNome = "", itemSelecionadoCat = "Jumbo") {
   garantirBlocosMateriaisAgendamento();
   const selBase = document.getElementById("agBaseItemIdx");
   if (!selBase) return;
 
-  const alvoCategoria = regras.baseTipo === "fibra" ? "Fibra" : "Jumbo";
-  const compativeis = est.estoque
+  const todosItens = est.estoque
     .map((it, idx) => ({ it: normalizarEstoqueRemoto(it), idx }))
-    .filter(x => x.it && x.it.categoriaMaterial === alvoCategoria);
+    .filter(x => x.it);
 
-  const listaExibir = compativeis.length
-    ? compativeis
-    : est.estoque.map((it, idx) => ({ it: normalizarEstoqueRemoto(it), idx })).filter(x => x.it);
+  const alvoCategoria = regras?.baseTipo === "fibra" ? "Fibra" : (regras?.baseTipo === "jumbo" ? "Jumbo" : "");
+  const ordenados = alvoCategoria
+    ? [
+        ...todosItens.filter(x => x.it.categoriaMaterial === alvoCategoria),
+        ...todosItens.filter(x => x.it.categoriaMaterial !== alvoCategoria)
+      ]
+    : todosItens;
 
   const valorAnterior = selBase.value;
-  selBase.innerHTML = `<option value="-1">Selecione a cor / item no estoque (${alvoCategoria})</option>` +
-    listaExibir.map(({ it, idx }) => {
+  selBase.innerHTML =
+    `<option value="-1">Sem material base incluso</option>` +
+    `<option value="novo">+ Digitar / Incluir Jumbo ou Fibra na hora</option>` +
+    ordenados.map(({ it, idx }) => {
       const catTag = it.categoriaMaterial ? `[${it.categoriaMaterial}] ` : "";
       return `<option value="${idx}">${catTag}${it.nome} (${it.quantidade} pct disp.)</option>`;
     }).join("");
 
   if (itemSelecionadoNome) {
-    const match = listaExibir.find(x => normTxt(x.it.nome) === normTxt(itemSelecionadoNome) || normTxt(x.it.nome).includes(normTxt(itemSelecionadoNome)));
+    const match = ordenados.find(x =>
+      normTxt(x.it.nome) === normTxt(itemSelecionadoNome) ||
+      normTxt(x.it.nome).includes(normTxt(itemSelecionadoNome))
+    );
     if (match) {
       selBase.value = String(match.idx);
+      atualizarVisibilidadeCamposBaseAvulso();
       return;
     }
+    selBase.value = "novo";
+    const inpAvulsoNome = document.getElementById("agBaseAvulsoNome");
+    const selAvulsoCat = document.getElementById("agBaseAvulsoCat");
+    if (inpAvulsoNome) inpAvulsoNome.value = itemSelecionadoNome;
+    if (selAvulsoCat) selAvulsoCat.value = itemSelecionadoCat === "Fibra" ? "Fibra" : "Jumbo";
+    atualizarVisibilidadeCamposBaseAvulso();
+    return;
   }
+
   if (valorAnterior && Array.from(selBase.options).some(o => o.value === valorAnterior)) {
     selBase.value = valorAnterior;
   } else {
     selBase.value = "-1";
   }
+  atualizarVisibilidadeCamposBaseAvulso();
 }
 
-function adicionarLinhaMaterialExtra(itemNomePre = "", qtdPre = 1) {
+function adicionarLinhaMaterialExtra(itemNomePre = "", qtdPre = 1, catPre = "Jumbo", precoPre = 22) {
   garantirBlocosMateriaisAgendamento();
-  const srv = obterServicoSelecionadoAtual();
-  const regras = obterRegrasMaterialServico(srv);
-  if (regras.adicionalTipo === "nenhum") {
-    alert("Este serviço não aceita jumbo ou fibra adicional.");
-    return;
-  }
-
   const container = document.getElementById("agListaExtrasContainer");
   if (!container) return;
 
-  const permitidos = est.estoque
+  const todosItens = est.estoque
     .map((it, idx) => ({ it: normalizarEstoqueRemoto(it), idx }))
-    .filter(x => {
-      if (!x.it) return false;
-      if (regras.adicionalTipo === "ambos") return true;
-      if (regras.adicionalTipo === "fibra") return x.it.categoriaMaterial === "Fibra";
-      if (regras.adicionalTipo === "jumbo") return x.it.categoriaMaterial === "Jumbo";
-      return true;
-    });
+    .filter(x => x.it);
 
   const linha = document.createElement("div");
   linha.className = "ag-extra-linha";
@@ -355,26 +388,26 @@ function adicionarLinhaMaterialExtra(itemNomePre = "", qtdPre = 1) {
   linha.style.gap = "6px";
   linha.style.alignItems = "center";
   linha.style.flexWrap = "wrap";
+  linha.style.padding = "6px";
+  linha.style.borderRadius = "6px";
+  linha.style.background = "rgba(255,255,255,0.03)";
 
   const sel = document.createElement("select");
   sel.className = "ag-extra-item";
   sel.style.flex = "2 1 170px";
-  sel.innerHTML = `<option value="-1">Escolha o adicional...</option>` +
-    permitidos.map(({ it, idx }) =>
+  sel.innerHTML =
+    `<option value="-1">Escolha o adicional...</option>` +
+    `<option value="novo">+ Digitar / Incluir Jumbo ou Fibra na hora</option>` +
+    todosItens.map(({ it, idx }) =>
       `<option value="${idx}">[${it.categoriaMaterial}] ${it.nome} (+R$ ${formatarMoedaBr(it.precoUnitario)} • ${it.quantidade} disp.)</option>`
     ).join("");
-
-  if (itemNomePre) {
-    const achado = permitidos.find(x => normTxt(x.it.nome) === normTxt(itemNomePre) || normTxt(x.it.nome).includes(normTxt(itemNomePre)));
-    if (achado) sel.value = String(achado.idx);
-  }
 
   const inpQtd = document.createElement("input");
   inpQtd.type = "number";
   inpQtd.className = "ag-extra-qtd";
   inpQtd.min = "1";
   inpQtd.value = String(Math.max(1, parseInt(qtdPre || 1, 10)));
-  inpQtd.style.width = "76px";
+  inpQtd.style.width = "74px";
 
   const btnRem = document.createElement("button");
   btnRem.type = "button";
@@ -385,13 +418,82 @@ function adicionarLinhaMaterialExtra(itemNomePre = "", qtdPre = 1) {
     aoMudarSelecaoAgendamento();
   };
 
-  sel.addEventListener("change", () => aoMudarSelecaoAgendamento());
+  const avulsoWrap = document.createElement("div");
+  avulsoWrap.className = "ag-extra-avulso-box oculto";
+  avulsoWrap.style.display = "flex";
+  avulsoWrap.style.gap = "6px";
+  avulsoWrap.style.flexWrap = "wrap";
+  avulsoWrap.style.width = "100%";
+  avulsoWrap.style.marginTop = "4px";
+
+  const selCatAv = document.createElement("select");
+  selCatAv.className = "ag-extra-avulso-cat";
+  selCatAv.style.flex = "1 1 110px";
+  selCatAv.innerHTML = `
+    <option value="Jumbo">Jumbo</option>
+    <option value="Fibra">Fibra</option>
+  `;
+  selCatAv.value = catPre === "Fibra" ? "Fibra" : "Jumbo";
+
+  const inpNomeAv = document.createElement("input");
+  inpNomeAv.type = "text";
+  inpNomeAv.className = "ag-extra-avulso-nome";
+  inpNomeAv.placeholder = "Modelo / Cor / Tam (ex: Super X Preto #1)";
+  inpNomeAv.style.flex = "2 1 160px";
+
+  const inpPrecoAv = document.createElement("input");
+  inpPrecoAv.type = "text";
+  inpPrecoAv.inputMode = "decimal";
+  inpPrecoAv.className = "ag-extra-avulso-preco";
+  inpPrecoAv.placeholder = "Unit. R$ (ex: 22)";
+  inpPrecoAv.value = formatarMoedaBr(precoPre ?? 22);
+  inpPrecoAv.style.width = "105px";
+
+  avulsoWrap.appendChild(selCatAv);
+  avulsoWrap.appendChild(inpNomeAv);
+  avulsoWrap.appendChild(inpPrecoAv);
+
+  const atualizarAvulsoLinha = () => {
+    if (sel.value === "novo") {
+      avulsoWrap.classList.remove("oculto");
+    } else {
+      avulsoWrap.classList.add("oculto");
+    }
+  };
+
+  if (itemNomePre) {
+    const achado = todosItens.find(x =>
+      normTxt(x.it.nome) === normTxt(itemNomePre) ||
+      normTxt(x.it.nome).includes(normTxt(itemNomePre))
+    );
+    if (achado) {
+      sel.value = String(achado.idx);
+    } else {
+      sel.value = "novo";
+      inpNomeAv.value = itemNomePre;
+      selCatAv.value = catPre === "Fibra" ? "Fibra" : "Jumbo";
+      inpPrecoAv.value = formatarMoedaBr(precoPre ?? 0);
+    }
+  }
+  atualizarAvulsoLinha();
+
+  sel.addEventListener("change", () => {
+    atualizarAvulsoLinha();
+    aoMudarSelecaoAgendamento();
+  });
   inpQtd.addEventListener("input", () => aoMudarSelecaoAgendamento());
   inpQtd.addEventListener("change", () => aoMudarSelecaoAgendamento());
+  selCatAv.addEventListener("change", () => aoMudarSelecaoAgendamento());
+  inpNomeAv.addEventListener("input", () => aoMudarSelecaoAgendamento());
+  inpPrecoAv.addEventListener("input", () => {
+    formatarEntradaValorInteligente(inpPrecoAv);
+    aoMudarSelecaoAgendamento();
+  });
 
   linha.appendChild(sel);
   linha.appendChild(inpQtd);
   linha.appendChild(btnRem);
+  linha.appendChild(avulsoWrap);
   container.appendChild(linha);
   aoMudarSelecaoAgendamento();
 }
@@ -408,28 +510,59 @@ function lerMateriaisSelecionadosNoFormulario(regras) {
   const inpBaseQtd = document.getElementById("agBaseQtd");
 
   let materialBase = null;
-  if (regras.baseTipo !== "nenhum" && baseBox && !baseBox.classList.contains("oculto") && selBase) {
-    const idxB = parseInt(selBase.value || "-1", 10);
+  if (baseBox && !baseBox.classList.contains("oculto") && selBase) {
+    const valB = selBase.value;
     const qtdB = Math.max(1, parseInt(inpBaseQtd?.value || "1", 10) || 1);
-    const itB = idxB >= 0 ? normalizarEstoqueRemoto(est.estoque[idxB]) : null;
-    if (itB) {
-      materialBase = {
-        nome: itB.nome,
-        categoriaMaterial: itB.categoriaMaterial,
-        quantidade: qtdB,
-        precoUnitario: 0
-      };
+
+    if (valB === "novo") {
+      const catAv = document.getElementById("agBaseAvulsoCat")?.value || (regras?.baseTipo === "fibra" ? "Fibra" : "Jumbo");
+      const nomeAv = (document.getElementById("agBaseAvulsoNome")?.value || "").trim();
+      if (nomeAv) {
+        materialBase = {
+          nome: nomeAv,
+          categoriaMaterial: catAv,
+          quantidade: qtdB,
+          precoUnitario: 0
+        };
+      }
+    } else {
+      const idxB = parseInt(valB || "-1", 10);
+      const itB = idxB >= 0 ? normalizarEstoqueRemoto(est.estoque[idxB]) : null;
+      if (itB) {
+        materialBase = {
+          nome: itB.nome,
+          categoriaMaterial: itB.categoriaMaterial,
+          quantidade: qtdB,
+          precoUnitario: 0
+        };
+      }
     }
   }
 
   const adicionais = [];
   let precoAdicionalTotal = 0;
-  if (regras.adicionalTipo !== "nenhum") {
-    document.querySelectorAll("#agListaExtrasContainer .ag-extra-linha").forEach(linha => {
-      const selE = linha.querySelector(".ag-extra-item");
-      const inpE = linha.querySelector(".ag-extra-qtd");
-      const idxE = parseInt(selE?.value || "-1", 10);
-      const qtdE = Math.max(1, parseInt(inpE?.value || "1", 10) || 1);
+  document.querySelectorAll("#agListaExtrasContainer .ag-extra-linha").forEach(linha => {
+    const selE = linha.querySelector(".ag-extra-item");
+    const inpE = linha.querySelector(".ag-extra-qtd");
+    const valE = selE?.value || "-1";
+    const qtdE = Math.max(1, parseInt(inpE?.value || "1", 10) || 1);
+
+    if (valE === "novo") {
+      const catAv = linha.querySelector(".ag-extra-avulso-cat")?.value || "Jumbo";
+      const nomeAv = (linha.querySelector(".ag-extra-avulso-nome")?.value || "").trim();
+      const inpPrecoAv = linha.querySelector(".ag-extra-avulso-preco");
+      const unitAv = inpPrecoAv ? (lerValorInteligenteReais(inpPrecoAv) || 0) : 0;
+      if (nomeAv) {
+        precoAdicionalTotal += unitAv * qtdE;
+        adicionais.push({
+          nome: nomeAv,
+          categoriaMaterial: catAv,
+          quantidade: qtdE,
+          precoUnitario: unitAv
+        });
+      }
+    } else {
+      const idxE = parseInt(valE, 10);
       const itE = idxE >= 0 ? normalizarEstoqueRemoto(est.estoque[idxE]) : null;
       if (itE) {
         const unit = Number(itE.precoUnitario) || 0;
@@ -441,8 +574,8 @@ function lerMateriaisSelecionadosNoFormulario(regras) {
           precoUnitario: unit
         });
       }
-    });
-  }
+    }
+  });
 
   return {
     materialBase,
@@ -458,14 +591,14 @@ function sincronizarControlesPorServico(srv, tamPreferido = null) {
   const baseBox = document.getElementById("agBlocoMaterialBase");
   const addBox = document.getElementById("agBlocoMaterialAdicional");
   const btnAddExtra = document.getElementById("btnAddMaterialExtra");
-  const listaExtrasEl = document.getElementById("agListaExtrasContainer");
   const avisoAddEl = document.getElementById("agAvisoAdicionalBloqueado");
   const infoBaseEl = document.getElementById("agInfoModeloBase");
 
   if (!srv) {
     if (avisoEl) avisoEl.classList.add("oculto");
-    if (baseBox) baseBox.classList.add("oculto");
-    if (addBox) addBox.classList.add("oculto");
+    if (baseBox) baseBox.classList.remove("oculto");
+    if (addBox) addBox.classList.remove("oculto");
+    if (btnAddExtra) btnAddExtra.disabled = false;
     return;
   }
 
@@ -490,16 +623,16 @@ function sincronizarControlesPorServico(srv, tamPreferido = null) {
   const regras = obterRegrasMaterialServico(srv);
 
   if (baseBox) {
-    if (regras.baseTipo === "nenhum") {
-      baseBox.classList.add("oculto");
-      const selB = document.getElementById("agBaseItemIdx");
-      if (selB) selB.value = "-1";
-    } else {
-      baseBox.classList.remove("oculto");
-      popularOpcoesMaterialBaseSelect(regras);
-      if (infoBaseEl) {
+    baseBox.classList.remove("oculto");
+    popularOpcoesMaterialBaseSelect(regras);
+    if (infoBaseEl) {
+      if (regras.baseTipo === "nenhum") {
+        infoBaseEl.textContent = "Ficha marcada sem material incluso • Você pode incluir Jumbo/Fibra na hora se quiser.";
+      } else {
         const tipoLbl = regras.baseTipo === "fibra" ? "Fibra inclusa" : "Jumbo incluso";
-        const modeloLbl = regras.baseModelo ? ` • Modelo sugerido: ${regras.baseModelo} (escolha a cor do estoque)` : " • Escolha a cor no estoque";
+        const modeloLbl = regras.baseModelo
+          ? ` • Modelo sugerido: ${regras.baseModelo} (escolha a cor ou inclua na hora)`
+          : " • Escolha no estoque ou inclua na hora";
         infoBaseEl.textContent = `${tipoLbl}${modeloLbl}`;
       }
     }
@@ -507,23 +640,16 @@ function sincronizarControlesPorServico(srv, tamPreferido = null) {
 
   if (addBox) {
     addBox.classList.remove("oculto");
-    if (regras.adicionalTipo === "nenhum") {
-      if (btnAddExtra) btnAddExtra.disabled = true;
-      if (listaExtrasEl) listaExtrasEl.innerHTML = "";
-      if (avisoAddEl) avisoAddEl.textContent = "Este serviço não permite adicionar jumbo ou fibra extra.";
-    } else {
-      if (btnAddExtra) btnAddExtra.disabled = false;
-      const tipoAdLbl = regras.adicionalTipo === "ambos"
-        ? "Jumbo ou Fibra"
-        : (regras.adicionalTipo === "fibra" ? "Fibra" : "Jumbo");
-      if (avisoAddEl) avisoAddEl.textContent = `Permitido adicionar ${tipoAdLbl} extra (valor somado ao total e baixa automática no estoque).`;
+    if (btnAddExtra) btnAddExtra.disabled = false;
+    if (avisoAddEl) {
+      const hintFicha = regras.adicionalTipo === "nenhum"
+        ? "Ficha marcada sem adicional padrão (liberado manualmente na agenda para incluir Jumbo ou Fibra)."
+        : `Sugestão da ficha: ${regras.adicionalTipo === "ambos" ? "Jumbo ou Fibra" : (regras.adicionalTipo === "fibra" ? "Fibra" : "Jumbo")} (liberado para adicionar/editar na hora).`;
+      avisoAddEl.textContent = hintFicha;
     }
   }
 
   const partesAviso = [];
-  if (regras.baseTipo === "nenhum" && regras.adicionalTipo === "nenhum") {
-    partesAviso.push("Serviço sem material base e sem adicional");
-  }
   if (srv.limiteDivisoes) partesAviso.push(`Limite: ${srv.limiteDivisoes}`);
   if (srv.observacao) partesAviso.push(srv.observacao);
 
@@ -601,9 +727,15 @@ function consolidarConsumoMateriais(mats) {
     const k = normTxt(m.nome);
     const ant = mapa.get(k);
     if (!ant) {
-      mapa.set(k, { nome: m.nome, categoriaMaterial: m.categoriaMaterial || "Jumbo", quantidade: Number(m.quantidade) || 0 });
+      mapa.set(k, {
+        nome: m.nome,
+        categoriaMaterial: m.categoriaMaterial || "Jumbo",
+        quantidade: Number(m.quantidade) || 0,
+        precoUnitario: Number(m.precoUnitario) || 0
+      });
     } else {
       ant.quantidade += Number(m.quantidade) || 0;
+      if (!ant.precoUnitario && m.precoUnitario) ant.precoUnitario = Number(m.precoUnitario) || 0;
     }
   });
   return Array.from(mapa.values());
@@ -611,17 +743,30 @@ function consolidarConsumoMateriais(mats) {
 
 function aplicarAjusteEstoque(consumosNovos, consumosAnteriores = []) {
   const deltaPorNome = new Map();
+  const metaPorNome = new Map();
 
   (Array.isArray(consumosAnteriores) ? consumosAnteriores : []).forEach(ant => {
     if (!ant || !ant.nome) return;
     const k = normTxt(ant.nome);
     deltaPorNome.set(k, (deltaPorNome.get(k) || 0) - (Number(ant.quantidade) || 0));
+    if (!metaPorNome.has(k)) {
+      metaPorNome.set(k, {
+        nomeOriginal: ant.nome,
+        categoriaMaterial: ant.categoriaMaterial || "Jumbo",
+        precoUnitario: Number(ant.precoUnitario) || 0
+      });
+    }
   });
 
   (Array.isArray(consumosNovos) ? consumosNovos : []).forEach(nov => {
     if (!nov || !nov.nome) return;
     const k = normTxt(nov.nome);
     deltaPorNome.set(k, (deltaPorNome.get(k) || 0) + (Number(nov.quantidade) || 0));
+    metaPorNome.set(k, {
+      nomeOriginal: nov.nome,
+      categoriaMaterial: nov.categoriaMaterial || "Jumbo",
+      precoUnitario: Number(nov.precoUnitario) || 0
+    });
   });
 
   const avisosNegativos = [];
@@ -637,11 +782,12 @@ function aplicarAjusteEstoque(consumosNovos, consumosAnteriores = []) {
         avisosNegativos.push(`${est.estoque[idxEst].nome}: saldo agora em ${novoSaldo} pct (lembrar de repor no estoque)`);
       }
     } else if (delta > 0) {
+      const meta = metaPorNome.get(k) || { nomeOriginal: k, categoriaMaterial: "Jumbo", precoUnitario: 0 };
       const itemNovo = normalizarEstoqueRemoto({
-        nome: k,
-        categoriaMaterial: "Jumbo",
+        nome: meta.nomeOriginal,
+        categoriaMaterial: meta.categoriaMaterial,
         quantidade: -delta,
-        precoUnitario: 0
+        precoUnitario: meta.precoUnitario
       });
       if (itemNovo) {
         est.estoque.push(itemNovo);
@@ -887,6 +1033,15 @@ function aoEditarTerminoManual(el) {
   el.value = d.length > 2 ? `${d.slice(0, 2)}:${d.slice(2)}` : d;
 }
 
+function limparCamposAvulsosBase() {
+  const inpAvulsoNome = document.getElementById("agBaseAvulsoNome");
+  const selAvulsoCat = document.getElementById("agBaseAvulsoCat");
+  const boxAvulso = document.getElementById("agBaseAvulsoBox");
+  if (inpAvulsoNome) inpAvulsoNome.value = "";
+  if (selAvulsoCat) selAvulsoCat.value = "Jumbo";
+  if (boxAvulso) boxAvulso.classList.add("oculto");
+}
+
 function abrirFormNovoAg() {
   garantirBlocosMateriaisAgendamento();
   const dataIso = isoData(est.anoAtual, est.mesSelecionado, est.diaSelecionado);
@@ -917,6 +1072,9 @@ function abrirFormNovoAg() {
   if (inputExtra) inputExtra.value = "";
   const listaExtras = document.getElementById("agListaExtrasContainer");
   if (listaExtras) listaExtras.innerHTML = "";
+  limparCamposAvulsosBase();
+  const selBase = document.getElementById("agBaseItemIdx");
+  if (selBase) selBase.value = "-1";
   const inpBaseQtd = document.getElementById("agBaseQtd");
   if (inpBaseQtd) inpBaseQtd.value = "1";
   document.getElementById("agHoraIni").value = "09:00";
@@ -938,6 +1096,7 @@ function fecharFormAg() {
   if (inputExtra) inputExtra.value = "";
   const listaExtras = document.getElementById("agListaExtrasContainer");
   if (listaExtras) listaExtras.innerHTML = "";
+  limparCamposAvulsosBase();
   document.getElementById("formAg").classList.add("oculto");
 }
 
@@ -1136,17 +1295,16 @@ function editarAg(idx) {
   const regras = obterRegrasMaterialServico(srv);
   const listaExtrasEl = document.getElementById("agListaExtrasContainer");
   if (listaExtrasEl) listaExtrasEl.innerHTML = "";
+  limparCamposAvulsosBase();
 
-  if (regras.baseTipo !== "nenhum") {
-    const baseSel = r.materialBaseSelecionado;
-    popularOpcoesMaterialBaseSelect(regras, baseSel?.nome || "");
-    const inpBaseQtd = document.getElementById("agBaseQtd");
-    if (inpBaseQtd) inpBaseQtd.value = String(Math.max(1, parseInt(baseSel?.quantidade || 1, 10) || 1));
-  }
+  const baseSel = r.materialBaseSelecionado;
+  popularOpcoesMaterialBaseSelect(regras, baseSel?.nome || "", baseSel?.categoriaMaterial || "Jumbo");
+  const inpBaseQtd = document.getElementById("agBaseQtd");
+  if (inpBaseQtd) inpBaseQtd.value = String(Math.max(1, parseInt(baseSel?.quantidade || 1, 10) || 1));
 
-  if (regras.adicionalTipo !== "nenhum" && Array.isArray(r.materiaisAdicionais) && r.materiaisAdicionais.length) {
+  if (Array.isArray(r.materiaisAdicionais) && r.materiaisAdicionais.length) {
     r.materiaisAdicionais.forEach(ad => {
-      adicionarLinhaMaterialExtra(ad.nome, ad.quantidade);
+      adicionarLinhaMaterialExtra(ad.nome, ad.quantidade, ad.categoriaMaterial || "Jumbo", ad.precoUnitario ?? 0);
     });
   }
 
