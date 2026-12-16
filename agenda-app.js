@@ -266,7 +266,7 @@ function garantirBlocosMateriaisAgendamento() {
     baseBox.style.background = "rgba(212, 175, 55, 0.05)";
     baseBox.innerHTML = `
       <div style="font-weight:700;font-size:0.88em;color:var(--ouro-brilho, #d4af37);margin-bottom:6px;">
-        Material Base do Cabelo (Incluso no valor • Liberado para incluir/editar na hora)
+        Material Base do Cabelo (Incluso no valor • Baixa ao concluir)
       </div>
       <div id="agInfoModeloBase" style="font-size:0.8em;opacity:0.88;margin-bottom:6px;"></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
@@ -294,7 +294,7 @@ function garantirBlocosMateriaisAgendamento() {
     addBox.style.border = "1px solid rgba(255,255,255,0.14)";
     addBox.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-        <div style="font-weight:700;font-size:0.88em;">Adicional de Jumbo / Fibra (Pago à parte • Baixa automática)</div>
+        <div style="font-weight:700;font-size:0.88em;">Adicional de Jumbo / Fibra (Pago à parte • Baixa ao concluir)</div>
         <button type="button" id="btnAddMaterialExtra" class="btn btn-sec btn-sm" onclick="adicionarLinhaMaterialExtra()">+ Adicionar Extra</button>
       </div>
       <div id="agListaExtrasContainer" style="display:flex;flex-direction:column;gap:6px;"></div>
@@ -627,12 +627,12 @@ function sincronizarControlesPorServico(srv, tamPreferido = null) {
     popularOpcoesMaterialBaseSelect(regras);
     if (infoBaseEl) {
       if (regras.baseTipo === "nenhum") {
-        infoBaseEl.textContent = "Ficha marcada sem material incluso • Você pode incluir Jumbo/Fibra na hora se quiser.";
+        infoBaseEl.textContent = "Ficha marcada sem material incluso • Você pode incluir Jumbo/Fibra na hora (baixa só ao concluir).";
       } else {
         const tipoLbl = regras.baseTipo === "fibra" ? "Fibra inclusa" : "Jumbo incluso";
         const modeloLbl = regras.baseModelo
-          ? ` • Modelo sugerido: ${regras.baseModelo} (escolha a cor ou inclua na hora)`
-          : " • Escolha no estoque ou inclua na hora";
+          ? ` • Modelo sugerido: ${regras.baseModelo} (baixa só ao concluir)`
+          : " • Baixa automática só ao concluir";
         infoBaseEl.textContent = `${tipoLbl}${modeloLbl}`;
       }
     }
@@ -643,8 +643,8 @@ function sincronizarControlesPorServico(srv, tamPreferido = null) {
     if (btnAddExtra) btnAddExtra.disabled = false;
     if (avisoAddEl) {
       const hintFicha = regras.adicionalTipo === "nenhum"
-        ? "Ficha marcada sem adicional padrão (liberado manualmente na agenda para incluir Jumbo ou Fibra)."
-        : `Sugestão da ficha: ${regras.adicionalTipo === "ambos" ? "Jumbo ou Fibra" : (regras.adicionalTipo === "fibra" ? "Fibra" : "Jumbo")} (liberado para adicionar/editar na hora).`;
+        ? "Ficha marcada sem adicional padrão (liberado manualmente; baixa só ao concluir)."
+        : `Sugestão da ficha: ${regras.adicionalTipo === "ambos" ? "Jumbo ou Fibra" : (regras.adicionalTipo === "fibra" ? "Fibra" : "Jumbo")} (baixa só ao concluir).`;
       avisoAddEl.textContent = hintFicha;
     }
   }
@@ -739,6 +739,17 @@ function consolidarConsumoMateriais(mats) {
     }
   });
   return Array.from(mapa.values());
+}
+
+function obterConsumosPlanejadosRegistro(item) {
+  if (!item) return [];
+  if (Array.isArray(item.materiaisBaixados) && item.materiaisBaixados.length) {
+    return item.materiaisBaixados;
+  }
+  return consolidarConsumoMateriais({
+    materialBase: item.materialBaseSelecionado || null,
+    adicionais: Array.isArray(item.materiaisAdicionais) ? item.materiaisAdicionais : []
+  });
 }
 
 function aplicarAjusteEstoque(consumosNovos, consumosAnteriores = []) {
@@ -1158,9 +1169,7 @@ function confirmarAgendamento() {
     return;
   }
 
-  const consumosNovos = consolidarConsumoMateriais(info.mats);
-  const consumosAnteriores = anteriorEdit?.materiaisBaixados || [];
-  const resEstoque = aplicarAjusteEstoque(consumosNovos, consumosAnteriores);
+  const consumosPlanejados = consolidarConsumoMateriais(info.mats);
 
   const cli = est.clientes[parseInt(document.getElementById("agCliente").value || "0", 10)];
   const lidoCampo = lerValorInteligenteReais(document.getElementById("agSinalPago"));
@@ -1207,12 +1216,13 @@ function confirmarAgendamento() {
     folgaMin: 60,
     bloqueioDia: false,
     concluido: false,
+    estoqueBaixadoNaConclusao: false,
     servico: `${info.srv ? info.srv.nome : "Trança"} (${descTam})`,
     cliente: cli ? cli.nome : "Cliente",
     cabeloInfo: cabeloResumoTxt,
     materialBaseSelecionado: info.mats.materialBase,
     materiaisAdicionais: info.mats.adicionais,
-    materiaisBaixados: consumosNovos,
+    materiaisBaixados: consumosPlanejados,
     observacaoItem: obsItemVal,
     dificuldadeCabelo: info.dif,
     valorTotal: valorTotalFinal,
@@ -1231,10 +1241,6 @@ function confirmarAgendamento() {
   fecharFormAg();
   if (typeof renderTudo === "function") renderTudo();
   persistirTudo();
-
-  if (resEstoque?.avisosNegativos && resEstoque.avisosNegativos.length) {
-    alert(`Agendamento confirmado! Aviso de estoque negativo:\n- ${resEstoque.avisosNegativos.join("\n- ")}`);
-  }
 }
 
 function interpretarServicoSalvo(textoServico) {
@@ -1360,7 +1366,7 @@ function obterRestanteReceberRegistro(r) {
 }
 
 function moverRegistroParaFeitos(item, motivoAutomatico = "") {
-  if (!item) return;
+  if (!item) return { ok: true, avisosNegativos: [] };
   if (!Array.isArray(est.feitosHistorico)) est.feitosHistorico = [];
 
   const chaveItem = typeof gerarChaveUnicaFeito === "function"
@@ -1373,6 +1379,14 @@ function moverRegistroParaFeitos(item, motivoAutomatico = "") {
     (f.data === item.data && f.horaInicio === item.horaInicio && normTxt(f.cliente) === normTxt(item.cliente) && f.servico === item.servico)
   );
 
+  let avisosNegativos = [];
+  if (!item.estoqueBaixadoNaConclusao) {
+    const consumosConclusao = obterConsumosPlanejadosRegistro(item);
+    const resEst = aplicarAjusteEstoque(consumosConclusao, []);
+    avisosNegativos = resEst?.avisosNegativos || [];
+    item.estoqueBaixadoNaConclusao = true;
+  }
+
   if (!jaExiste) {
     const agoraStr = new Date().toLocaleString("pt-BR");
     const totalVal = Number(item.valorTotal) || 0;
@@ -1383,6 +1397,7 @@ function moverRegistroParaFeitos(item, motivoAutomatico = "") {
       chaveUnica: chaveItem,
       concluido: true,
       pagoIntegralmente: true,
+      estoqueBaixadoNaConclusao: true,
       valorPagoAntesConclusao: jaPagoAntes,
       valorRestanteRecebidoNaConclusao: restanteNaConclusao,
       valorPagoTotal: totalVal,
@@ -1396,6 +1411,8 @@ function moverRegistroParaFeitos(item, motivoAutomatico = "") {
       }).catch(() => {});
     }
   }
+
+  return { ok: true, avisosNegativos };
 }
 
 function concluirAgendamentosDiasPassados() {
@@ -1403,11 +1420,15 @@ function concluirAgendamentosDiasPassados() {
   const hojeIso = obterHojeIsoLocal();
   const removidos = [];
   const restantes = [];
+  const todosAvisos = [];
 
   est.registros.forEach(item => {
     if (!item) return;
     if (item.data && item.data < hojeIso) {
-      moverRegistroParaFeitos(item, "concluído ao virar o dia");
+      const resMov = moverRegistroParaFeitos(item, "concluído ao virar o dia");
+      if (resMov?.avisosNegativos?.length) {
+        todosAvisos.push(...resMov.avisosNegativos);
+      }
       removidos.push(item);
     } else {
       restantes.push(item);
@@ -1422,18 +1443,27 @@ function concluirAgendamentosDiasPassados() {
   removidos.forEach(item => {
     removerAgendamentoNoSupabase(item).catch(() => {});
   });
+  if (todosAvisos.length) {
+    setTimeout(() => {
+      alert(`Agendamentos do dia anterior concluídos! Aviso de estoque:\n- ${todosAvisos.join("\n- ")}`);
+    }, 100);
+  }
   return true;
 }
 
 async function concluirAg(idx) {
   const item = est.registros[idx];
   if (!item) return;
-  moverRegistroParaFeitos(item);
+  const resMov = moverRegistroParaFeitos(item);
   est.registros.splice(idx, 1);
   if (typeof renderTudo === "function") renderTudo();
   try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
   persistirTudo();
   await removerAgendamentoNoSupabase(item);
+
+  if (resMov?.avisosNegativos && resMov.avisosNegativos.length) {
+    alert(`Atendimento concluído e baixa no estoque aplicada! Aviso:\n- ${resMov.avisosNegativos.join("\n- ")}`);
+  }
 }
 
 function excluirHistoricoFeito(idx) {
@@ -1490,10 +1520,13 @@ async function removerAgendamentoNoSupabase(item) {
 }
 
 async function excluirAg(idx) {
-  if (!confirm("Remover agendamento e devolver pacotes ao estoque?")) return;
+  if (!confirm("Remover este agendamento?")) return;
   const removido = est.registros[idx];
-  if (removido?.materiaisBaixados && removido.materiaisBaixados.length) {
-    aplicarAjusteEstoque([], removido.materiaisBaixados);
+  if (removido?.estoqueBaixadoNaConclusao) {
+    const consumos = obterConsumosPlanejadosRegistro(removido);
+    if (consumos.length) {
+      aplicarAjusteEstoque([], consumos);
+    }
   }
   est.registros.splice(idx, 1);
   if (typeof renderTudo === "function") renderTudo();
