@@ -143,6 +143,45 @@ function formatarHoras(horas) {
   return str.includes("h") ? str : `${str}h`;
 }
 
+function normalizarCategoriaMaterial(rawCat, nomeItem = "") {
+  const n = normTxt(`${rawCat || ""} ${nomeItem || ""}`);
+  if (n.includes("fibra") || n.includes("biofibra") || n.includes("organ") || n.includes("crochet") || n.includes("french curl") || n.includes("cache")) {
+    return "Fibra";
+  }
+  if (n.includes("jumbo") || n.includes("super x") || n.includes("marley") || n.includes("kanekalon")) {
+    return "Jumbo";
+  }
+  return normTxt(rawCat).includes("fibr") ? "Fibra" : "Jumbo";
+}
+
+function normalizarEstoqueRemoto(it) {
+  if (!it || typeof it !== "object") return null;
+  const tipoModelo = String(it.tipoModelo ?? it.tipo_modelo ?? it.modelo ?? "").trim();
+  const cor = String(it.cor ?? "").trim();
+  const tamanho = String(it.tamanho ?? it.comprimento ?? "").trim();
+  const categoriaMaterial = normalizarCategoriaMaterial(
+    it.categoriaMaterial ?? it.categoria_material ?? it.categoria ?? it.tipo,
+    it.nome || tipoModelo
+  );
+
+  let nome = String(it.nome || "").trim();
+  if (!nome) {
+    nome = [tipoModelo || categoriaMaterial, cor, tamanho].filter(Boolean).join(" ").trim();
+  }
+  if (!nome) return null;
+
+  return {
+    id: it.id ?? null,
+    nome,
+    categoriaMaterial,
+    tipoModelo: tipoModelo || nome,
+    cor,
+    tamanho,
+    quantidade: Math.max(0, parseInt(it.quantidade ?? 0, 10) || 0),
+    precoUnitario: lerNumero(it.precoUnitario ?? it.preco_unitario ?? it.preco, 0)
+  };
+}
+
 function normalizarVariacaoNome(variacaoRaw, servicoNome) {
   const limpo = String(variacaoRaw || "").trim();
   const n = normTxt(limpo);
@@ -158,9 +197,41 @@ function normalizarVariacaoNome(variacaoRaw, servicoNome) {
   return limpo;
 }
 
+function normalizarMaterialBaseTipo(rawTipo, variacao = "", nomeServico = "") {
+  const n = normTxt(rawTipo || "");
+  if (n === "fibra") return "fibra";
+  if (n === "jumbo") return "jumbo";
+  if (n === "nenhum" || n === "sem" || n === "none") return "nenhum";
+
+  const combinado = normTxt(`${variacao} ${nomeServico}`);
+  if (combinado.includes("fibra") || combinado.includes("french curl") || combinado.includes("crochet") || combinado.includes("entrelac")) {
+    return "fibra";
+  }
+  if (combinado.includes("com jumbo") || combinado.includes("somente jumbo") || combinado.includes("jumbo")) {
+    return "jumbo";
+  }
+  return "nenhum";
+}
+
+function normalizarAceitaAdicionalTipo(rawAdicional, materialBaseTipo = "nenhum", variacao = "") {
+  const n = normTxt(rawAdicional || "");
+  if (n === "ambos" || n === "jumbo_ou_fibra" || n === "todos") return "ambos";
+  if (n === "fibra") return "fibra";
+  if (n === "jumbo") return "jumbo";
+  if (n === "nenhum" || n === "nao" || n === "bloqueado") return "nenhum";
+
+  const vNorm = normTxt(variacao);
+  if (vNorm.includes("sem jumbo") || vNorm.includes("sem adicional")) return "nenhum";
+  if (materialBaseTipo === "fibra") return "fibra";
+  if (materialBaseTipo === "jumbo") return "jumbo";
+  return "nenhum";
+}
+
 function servicoExigeJumbo(srv) {
   if (!srv) return false;
   if (srv.permiteJumbo === false) return false;
+  const baseTipo = normalizarMaterialBaseTipo(srv.materialBaseTipo ?? srv.material_base_tipo, srv.variacao, srv.nome);
+  if (baseTipo === "jumbo" || baseTipo === "fibra") return true;
   const v = normTxt(srv.variacao || "");
   if (v.includes("sem jumbo") || v.includes("sem adicional")) return false;
   if (v.includes("com jumbo") || v.includes("somente jumbo") || v.includes("jumbo")) return true;
@@ -210,10 +281,24 @@ function normalizarServicoRemoto(s) {
   const precoMedio = lerNumero(s.precoMedio ?? s.preco_medio ?? s.valor_medio ?? s.preco_m, precoCurto || precoBaseGenerico);
   const precoLongo = lerNumero(s.precoLongo ?? s.preco_longo ?? s.valor_longo ?? s.preco_l, precoMedio || precoCurto || precoBaseGenerico);
 
+  const materialBaseTipo = normalizarMaterialBaseTipo(
+    s.materialBaseTipo ?? s.material_base_tipo,
+    variacao,
+    nome
+  );
+  const materialBaseModelo = String(
+    s.materialBaseModelo ?? s.material_base_modelo ?? ""
+  ).trim();
+  const aceitaAdicionalTipo = normalizarAceitaAdicionalTipo(
+    s.aceitaAdicionalTipo ?? s.aceita_adicional_tipo,
+    materialBaseTipo,
+    variacao
+  );
+
   const varNorm = normTxt(variacao);
-  const permiteJumbo = varNorm.includes("sem jumbo") || varNorm.includes("sem adicional")
-    ? false
-    : (s.permite_jumbo !== undefined ? Boolean(s.permite_jumbo) : (s.permiteJumbo !== undefined ? Boolean(s.permiteJumbo) : true));
+  const permiteJumbo = materialBaseTipo !== "nenhum" || aceitaAdicionalTipo !== "nenhum"
+    ? !(varNorm.includes("sem jumbo") || varNorm.includes("sem adicional")) && (s.permite_jumbo !== undefined ? Boolean(s.permite_jumbo) : (s.permiteJumbo !== undefined ? Boolean(s.permiteJumbo) : true))
+    : false;
   const limiteDivisoes = String(s.limite_divisoes ?? s.limiteDivisoes ?? "").trim();
   const observacao = String(s.observacao ?? s.obs ?? "").trim();
 
@@ -223,6 +308,9 @@ function normalizarServicoRemoto(s) {
     categoria,
     variacao,
     tipoMedida,
+    materialBaseTipo,
+    materialBaseModelo,
+    aceitaAdicionalTipo,
     curtoHoras,
     medioHoras,
     longoHoras,
@@ -240,6 +328,24 @@ function normalizarServicoRemoto(s) {
 
 function chaveServico(item) {
   return `${normTxt(item.nome)}::${normTxt(item.categoria)}::${normTxt(item.variacao)}`;
+}
+
+function normalizarListaMateriaisAg(rawLista) {
+  if (!Array.isArray(rawLista)) return [];
+  return rawLista
+    .map(m => {
+      if (!m || typeof m !== "object") return null;
+      const nome = String(m.nome || "").trim();
+      const qtd = Math.max(0, parseInt(m.quantidade ?? m.qtd ?? 0, 10) || 0);
+      if (!nome && qtd <= 0) return null;
+      return {
+        nome,
+        categoriaMaterial: normalizarCategoriaMaterial(m.categoriaMaterial ?? m.categoria_material ?? m.categoria, nome),
+        quantidade: qtd,
+        precoUnitario: lerNumero(m.precoUnitario ?? m.preco_unitario, 0)
+      };
+    })
+    .filter(Boolean);
 }
 
 function normalizarAgendamentoRemoto(r) {
@@ -261,6 +367,16 @@ function normalizarAgendamentoRemoto(r) {
     : (r.pago_integralmente !== undefined ? Boolean(r.pago_integralmente) : (valorTotal > 0 && valorSinalPago >= valorTotal));
   const concluido = r.concluido !== undefined ? Boolean(r.concluido) : false;
 
+  const materialBaseSelecionado = normalizarListaMateriaisAg(
+    r.materialBaseSelecionado ?? r.material_base_selecionado
+  )[0] || null;
+  const materiaisAdicionais = normalizarListaMateriaisAg(
+    r.materiaisAdicionais ?? r.materiais_adicionais
+  );
+  const materiaisBaixados = normalizarListaMateriaisAg(
+    r.materiaisBaixados ?? r.materiais_baixados
+  );
+
   const idLimpo = (r.id !== undefined && r.id !== null && String(r.id).trim() !== "" && !isNaN(Number(r.id)))
     ? Number(r.id)
     : null;
@@ -280,6 +396,9 @@ function normalizarAgendamentoRemoto(r) {
     cabeloInfo: String(r.cabeloInfo ?? r.cabelo_info ?? r.cabelo ?? "").trim(),
     observacaoItem: String(r.observacaoItem ?? r.observacao_item ?? r.obs_cabelo ?? "").trim(),
     dificuldadeCabelo: String(r.dificuldadeCabelo ?? r.dificuldade_cabelo ?? r.dificuldade ?? "Medio").trim(),
+    materialBaseSelecionado,
+    materiaisAdicionais,
+    materiaisBaixados,
     valorTotal,
     valorSinalPago,
     sinalPago,
@@ -392,6 +511,9 @@ function mesclarAgendamentosSemDuplicar(listaA, listaB) {
       cabeloInfo: item.cabeloInfo || anterior.cabeloInfo || "",
       observacaoItem: item.observacaoItem || anterior.observacaoItem || "",
       dificuldadeCabelo: item.dificuldadeCabelo || anterior.dificuldadeCabelo || "Medio",
+      materialBaseSelecionado: item.materialBaseSelecionado || anterior.materialBaseSelecionado || null,
+      materiaisAdicionais: (item.materiaisAdicionais && item.materiaisAdicionais.length) ? item.materiaisAdicionais : (anterior.materiaisAdicionais || []),
+      materiaisBaixados: (item.materiaisBaixados && item.materiaisBaixados.length) ? item.materiaisBaixados : (anterior.materiaisBaixados || []),
       concluido: anterior.concluido ?? item.concluido
     };
 
@@ -457,10 +579,7 @@ function estadoInicial() {
     clientes: [
       { nome: "Ana Souza", cpf: "123.456.789-01", telefone: "(13) 99111-2233", endereco: "Centro, Itanhaém", preferencia: "Box Braids castanho" }
     ],
-    estoque: [
-      { nome: "Jumbo Preto 60cm", quantidade: 15, precoUnitario: 22 },
-      { nome: "Jumbo Castanho 80cm", quantidade: 12, precoUnitario: 22 }
-    ],
+    estoque: [],
     registros: [],
     feitosHistorico: []
   };
@@ -478,6 +597,7 @@ let est = (() => {
       clientes: deduplicarClientes(parsed.clientes),
       registros: mesclarAgendamentosSemDuplicar(parsed.registros, []),
       servicos: Array.isArray(parsed.servicos) ? parsed.servicos.map(normalizarServicoRemoto).filter(Boolean) : [],
+      estoque: Array.isArray(parsed.estoque) ? parsed.estoque.map(normalizarEstoqueRemoto).filter(Boolean) : [],
       feitosHistorico: mesclarFeitosSemDuplicar(parsed.feitosHistorico, []),
       credenciais: {
         ...base.credenciais,
@@ -811,14 +931,31 @@ async function enviarAgendamentosParaSupabase() {
 }
 
 async function enviarEstoqueParaSupabase() {
-  const itens = (est.estoque || []).filter(it => it.nome);
+  const itens = (est.estoque || [])
+    .map(normalizarEstoqueRemoto)
+    .filter(Boolean);
   if (!itens.length) return;
-  const linhas = itens.map(it => ({
+
+  const linhasCompletas = itens.map(it => ({
     nome: String(it.nome),
+    categoria_material: String(it.categoriaMaterial || "Jumbo"),
+    tipo_modelo: String(it.tipoModelo || it.nome),
+    cor: String(it.cor || ""),
+    tamanho: String(it.tamanho || ""),
     quantidade: Math.max(0, parseInt(it.quantidade || 0, 10)),
     preco_unitario: lerNumero(it.precoUnitario, 0)
   }));
-  await upsertRapido("agenda_estoque", linhas, "nome");
+
+  try {
+    await upsertRapido("agenda_estoque", linhasCompletas, "nome");
+  } catch {
+    const linhasBasicas = itens.map(it => ({
+      nome: String(it.nome),
+      quantidade: Math.max(0, parseInt(it.quantidade || 0, 10)),
+      preco_unitario: lerNumero(it.precoUnitario, 0)
+    }));
+    await upsertRapido("agenda_estoque", linhasBasicas, "nome");
+  }
 }
 
 async function enviarDiasParaSupabase() {
@@ -1024,11 +1161,7 @@ async function buscarEstoqueDiretoDoBanco() {
     if (res.ok) {
       const rows = await res.json();
       if (Array.isArray(rows) && rows.length > 0) {
-        return rows.map(r => ({
-          nome: String(r.nome || "").trim(),
-          quantidade: Math.max(0, parseInt(r.quantidade ?? 0, 10)),
-          precoUnitario: lerNumero(r.preco_unitario ?? r.precoUnitario, 0)
-        })).filter(it => it.nome);
+        return rows.map(normalizarEstoqueRemoto).filter(Boolean);
       }
     }
   } catch {}
@@ -1173,6 +1306,7 @@ async function baixarSupabase() {
           ...rem,
           clientes: clientesDoEstado.length ? clientesDoEstado : deduplicarClientes(est.clientes),
           servicos: Array.isArray(rem.servicos) ? rem.servicos.map(normalizarServicoRemoto).filter(Boolean) : est.servicos,
+          estoque: Array.isArray(rem.estoque) ? rem.estoque.map(normalizarEstoqueRemoto).filter(Boolean) : est.estoque,
           feitosHistorico: feitosLocais,
           credenciais: {
             ...base.credenciais,
@@ -1233,6 +1367,9 @@ async function baixarSupabase() {
             observacaoItem: itemBanco.observacaoItem || matchLocal.observacaoItem || "",
             cabeloInfo: itemBanco.cabeloInfo || matchLocal.cabeloInfo || "",
             dificuldadeCabelo: itemBanco.dificuldadeCabelo || matchLocal.dificuldadeCabelo || "Medio",
+            materialBaseSelecionado: itemBanco.materialBaseSelecionado || matchLocal.materialBaseSelecionado || null,
+            materiaisAdicionais: (itemBanco.materiaisAdicionais && itemBanco.materiaisAdicionais.length) ? itemBanco.materiaisAdicionais : (matchLocal.materiaisAdicionais || []),
+            materiaisBaixados: (itemBanco.materiaisBaixados && itemBanco.materiaisBaixados.length) ? itemBanco.materiaisBaixados : (matchLocal.materiaisBaixados || []),
             concluido: false
           };
         });
