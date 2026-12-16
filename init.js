@@ -1,3 +1,15 @@
+function inicializarControlesNovosMateriais() {
+  if (typeof garantirControlesMateriaisServico === "function") {
+    garantirControlesMateriaisServico();
+  }
+  if (typeof garantirControlesEstoqueDetalhado === "function") {
+    garantirControlesEstoqueDetalhado();
+  }
+  if (typeof garantirBlocosMateriaisAgendamento === "function") {
+    garantirBlocosMateriaisAgendamento();
+  }
+}
+
 function atualizarRelogio() {
   const agora = new Date();
   const anoReal = agora.getFullYear();
@@ -6,20 +18,43 @@ function atualizarRelogio() {
     persistirTudo();
     if (autenticadoNestaSessao && typeof renderTudo === "function") renderTudo();
   }
-  document.getElementById("relogio").textContent =
-    `${String(agora.getHours()).padStart(2, "0")}:${String(agora.getMinutes()).padStart(2, "0")}:${String(agora.getSeconds()).padStart(2, "0")}`;
+  const elRelogio = document.getElementById("relogio");
+  if (elRelogio) {
+    elRelogio.textContent =
+      `${String(agora.getHours()).padStart(2, "0")}:${String(agora.getMinutes()).padStart(2, "0")}:${String(agora.getSeconds()).padStart(2, "0")}`;
+  }
+}
+
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", inicializarControlesNovosMateriais);
+} else {
+  inicializarControlesNovosMateriais();
 }
 
 atualizarRelogio();
 setInterval(atualizarRelogio, 1000);
 setInterval(() => {
-  if (autenticadoNestaSessao && document.getElementById("formAg").classList.contains("oculto") && !syncEmAndamento) {
-    baixarSupabase();
+  const formAgEl = document.getElementById("formAg");
+  const formFechado = !formAgEl || formAgEl.classList.contains("oculto");
+  if (autenticadoNestaSessao && formFechado && !syncEmAndamento) {
+    baixarSupabase().then(() => {
+      if (typeof renderTudo === "function") renderTudo();
+    }).catch(() => {});
   }
 }, 30000);
 
 aplicarTelaLogin();
-buscarCredencialNoBanco().then(() => baixarSupabase()).catch(() => {});
+buscarCredencialNoBanco()
+  .then(() => baixarSupabase())
+  .then(() => {
+    inicializarControlesNovosMateriais();
+    if (autenticadoNestaSessao && typeof renderTudo === "function") {
+      renderTudo();
+    }
+  })
+  .catch(() => {
+    inicializarControlesNovosMateriais();
+  });
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
