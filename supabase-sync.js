@@ -53,6 +53,20 @@ function extrairPixIdCliente(rawCliente) {
   return m ? String(m[1] || "").trim() : "";
 }
 
+function gerarChaveUnicaFeito(item) {
+  if (!item || typeof item !== "object") return "";
+  if (item.chaveUnica || item.chave_unica) {
+    return String(item.chaveUnica || item.chave_unica).trim();
+  }
+  const pix = String(item.paymentId || item.payment_id || "").trim();
+  if (pix) return `pix:${pix}`;
+  const data = String(item.data || "").trim();
+  const hora = String(item.horaInicio || item.hora_inicio || "").slice(0, 5).trim();
+  const cli = normTxt(extrairNomeLimpoCliente(item.cliente || ""));
+  const srv = normTxt(item.servico || "");
+  return `feito:${data}::${hora}::${cli}::${srv}`;
+}
+
 function deduplicarClientes(lista) {
   if (!Array.isArray(lista)) return [];
   const mapa = new Map();
@@ -233,6 +247,9 @@ function normalizarAgendamentoRemoto(r) {
   const valorTotal = lerNumero(r.valorTotal ?? r.valor_total ?? r.valor, 0);
   const valorSinalPago = lerNumero(r.valorSinalPago ?? r.valor_sinal_pago ?? r.sinal_pago_valor ?? r.valorSinal ?? r.valor_sinal, 0);
   const sinalPago = r.sinalPago !== undefined ? Boolean(r.sinalPago) : (r.sinal_pago !== undefined ? Boolean(r.sinal_pago) : valorSinalPago > 0);
+  const pagoIntegralmente = r.pagoIntegralmente !== undefined
+    ? Boolean(r.pagoIntegralmente)
+    : (r.pago_integralmente !== undefined ? Boolean(r.pago_integralmente) : (valorTotal > 0 && valorSinalPago >= valorTotal));
   const concluido = r.concluido !== undefined ? Boolean(r.concluido) : false;
 
   const idLimpo = (r.id !== undefined && r.id !== null && String(r.id).trim() !== "" && !isNaN(Number(r.id)))
@@ -257,8 +274,70 @@ function normalizarAgendamentoRemoto(r) {
     valorTotal,
     valorSinalPago,
     sinalPago,
+    pagoIntegralmente,
     origem: String(r.origem || "SUPABASE").trim()
   };
+}
+
+function normalizarFeitoRemoto(f) {
+  if (!f || typeof f !== "object") return null;
+  const base = normalizarAgendamentoRemoto({ ...f, concluido: true, pagoIntegralmente: true });
+  if (!base) return null;
+  const valorTotal = lerNumero(f.valorTotal ?? f.valor_total ?? base.valorTotal, 0);
+  const valorPagoAntesConclusao = lerNumero(
+    f.valorPagoAntesConclusao ?? f.valor_pago_antes_conclusao ?? f.valorSinalPago ?? f.valor_sinal_pago,
+    0
+  );
+  const valorRestanteRecebidoNaConclusao = lerNumero(
+    f.valorRestanteRecebidoNaConclusao ?? f.valor_restante_recebido_na_conclusao,
+    Math.max(0, Math.round((valorTotal - valorPagoAntesConclusao) * 100) / 100)
+  );
+  const valorPagoTotal = lerNumero(
+    f.valorPagoTotal ?? f.valor_pago_total,
+    valorTotal
+  );
+  const concluidoEm = String(f.concluidoEm ?? f.concluido_em ?? "").trim();
+  const chaveUnica = gerarChaveUnicaFeito({ ...base, chaveUnica: f.chaveUnica ?? f.chave_unica });
+
+  return {
+    ...base,
+    chaveUnica,
+    concluido: true,
+    pagoIntegralmente: true,
+    valorTotal,
+    valorPagoAntesConclusao,
+    valorRestanteRecebidoNaConclusao,
+    valorPagoTotal,
+    concluidoEm
+  };
+}
+
+function mesclarFeitosSemDuplicar(listaA, listaB) {
+  const mapa = new Map();
+  const todos = [...(Array.isArray(listaA) ? listaA : []), ...(Array.isArray(listaB) ? listaB : [])];
+
+  todos.forEach(raw => {
+    const item = normalizarFeitoRemoto(raw);
+    if (!item) return;
+    const chave = item.chaveUnica || gerarChaveUnicaFeito(item);
+    const anterior = mapa.get(chave);
+    if (!anterior) {
+      mapa.set(chave, { ...item, chaveUnica: chave });
+      return;
+    }
+    mapa.set(chave, {
+      ...anterior,
+      ...item,
+      chaveUnica: chave,
+      concluidoEm: item.concluidoEm || anterior.concluidoEm || "",
+      observacaoItem: item.observacaoItem || anterior.observacaoItem || "",
+      cabeloInfo: item.cabeloInfo || anterior.cabeloInfo || "",
+      valorTotal: Math.max(Number(anterior.valorTotal || 0), Number(item.valorTotal || 0)),
+      valorPagoTotal: Math.max(Number(anterior.valorPagoTotal || 0), Number(item.valorPagoTotal || 0))
+    });
+  });
+
+  return Array.from(mapa.values());
 }
 
 function mesclarAgendamentosSemDuplicar(listaA, listaB) {
@@ -300,6 +379,7 @@ function mesclarAgendamentosSemDuplicar(listaA, listaB) {
       valorTotal: totalEscolhido,
       valorSinalPago: sinalEscolhido,
       sinalPago: Boolean(anterior.sinalPago || item.sinalPago || sinalEscolhido > 0),
+      pagoIntegralmente: Boolean(anterior.pagoIntegralmente || item.pagoIntegralmente || (totalEscolhido > 0 && sinalEscolhido >= totalEscolhido)),
       cabeloInfo: item.cabeloInfo || anterior.cabeloInfo || "",
       observacaoItem: item.observacaoItem || anterior.observacaoItem || "",
       dificuldadeCabelo: item.dificuldadeCabelo || anterior.dificuldadeCabelo || "Medio",
@@ -363,7 +443,7 @@ let est = (() => {
       clientes: deduplicarClientes(parsed.clientes),
       registros: mesclarAgendamentosSemDuplicar(parsed.registros, []),
       servicos: Array.isArray(parsed.servicos) ? parsed.servicos.map(normalizarServicoRemoto).filter(Boolean) : [],
-      feitosHistorico: Array.isArray(parsed.feitosHistorico) ? parsed.feitosHistorico : [],
+      feitosHistorico: mesclarFeitosSemDuplicar(parsed.feitosHistorico, []),
       credenciais: {
         ...base.credenciais,
         ...(parsed.credenciais || {})
@@ -712,6 +792,95 @@ async function enviarDiasParaSupabase() {
   await upsertRapido("agenda_dias", linhas, "data");
 }
 
+async function enviarFeitoUnicoParaSupabase(item) {
+  const normalizado = normalizarFeitoRemoto(item);
+  if (!normalizado) return;
+  const chave = normalizado.chaveUnica || gerarChaveUnicaFeito(normalizado);
+  normalizado.chaveUnica = chave;
+
+  const payload = {
+    chave_unica: chave,
+    data: String(normalizado.data || ""),
+    hora_inicio: String(normalizado.horaInicio || ""),
+    hora_termino: String(normalizado.horaTermino || ""),
+    duracao_min: parseInt(normalizado.duracaoMin || 120, 10),
+    folga_min: parseInt(normalizado.folgaMin || 60, 10),
+    servico: String(normalizado.servico || ""),
+    cliente: String(normalizado.cliente || ""),
+    payment_id: String(normalizado.paymentId || ""),
+    cabelo_info: String(normalizado.cabeloInfo || ""),
+    observacao_item: String(normalizado.observacaoItem || ""),
+    dificuldade_cabelo: String(normalizado.dificuldadeCabelo || "Medio"),
+    valor_total: lerNumero(normalizado.valorTotal, 0),
+    valor_sinal_pago: lerNumero(normalizado.valorSinalPago, 0),
+    valor_pago_antes_conclusao: lerNumero(normalizado.valorPagoAntesConclusao, 0),
+    valor_restante_recebido_na_conclusao: lerNumero(normalizado.valorRestanteRecebidoNaConclusao, 0),
+    valor_pago_total: lerNumero(normalizado.valorPagoTotal, normalizado.valorTotal || 0),
+    concluido_em: String(normalizado.concluidoEm || ""),
+    origem: String(normalizado.origem || "AGENDA_WEB")
+  };
+
+  await upsertRapido("agenda_feitos", payload, "chave_unica");
+}
+
+async function enviarFeitosParaSupabase() {
+  const feitosArr = mesclarFeitosSemDuplicar(est.feitosHistorico, []);
+  est.feitosHistorico = feitosArr;
+  if (!feitosArr.length) return;
+  for (const item of feitosArr) {
+    await enviarFeitoUnicoParaSupabase(item);
+  }
+}
+
+async function removerFeitoNoSupabase(item) {
+  if (!item) return;
+  const chave = gerarChaveUnicaFeito(item);
+  try {
+    if (chave) {
+      await fetch(`${SUPABASE_URL}/rest/v1/agenda_feitos?chave_unica=eq.${encodeURIComponent(chave)}`, {
+        method: "DELETE",
+        headers: headersSupa()
+      });
+    }
+    if (item.data && item.horaInicio && item.cliente) {
+      await fetch(
+        `${SUPABASE_URL}/rest/v1/agenda_feitos?data=eq.${encodeURIComponent(item.data)}&hora_inicio=eq.${encodeURIComponent(item.horaInicio)}&cliente=eq.${encodeURIComponent(item.cliente)}`,
+        {
+          method: "DELETE",
+          headers: headersSupa()
+        }
+      );
+    }
+  } catch {}
+}
+
+async function limparFeitosNoSupabase() {
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/agenda_feitos?id=gt.0`, {
+      method: "DELETE",
+      headers: headersSupa()
+    });
+  } catch {}
+}
+
+async function buscarFeitosDiretoDoBanco() {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_feitos?select=*&order=id.desc&limit=1000`, {
+      headers: headersSupa()
+    });
+    if (res.ok) {
+      const rows = await res.json();
+      if (Array.isArray(rows)) {
+        return {
+          ok: true,
+          itens: mesclarFeitosSemDuplicar(rows, [])
+        };
+      }
+    }
+  } catch {}
+  return { ok: false, itens: [] };
+}
+
 async function salvarEstadoSemAgendamentosFantasma() {
   est.clientes = deduplicarClientes(est.clientes);
   est.registros = mesclarAgendamentosSemDuplicar(est.registros, []).filter(r => !r.concluido);
@@ -738,7 +907,8 @@ async function enviarSupabase() {
       enviarClientesParaSupabase(),
       enviarAgendamentosParaSupabase(),
       enviarEstoqueParaSupabase(),
-      enviarDiasParaSupabase()
+      enviarDiasParaSupabase(),
+      enviarFeitosParaSupabase()
     ]);
     const elSync = document.getElementById("statusSync");
     if (elSync && (typeof tocandoMusica === "undefined" || !tocandoMusica)) {
@@ -899,7 +1069,9 @@ async function puxarServicosAutomatico() {
 function jaEstaConcluidoNoHistorico(item) {
   const feitosArr = Array.isArray(est.feitosHistorico) ? est.feitosHistorico : [];
   if (!item || !feitosArr.length) return false;
+  const chaveItem = gerarChaveUnicaFeito(item);
   return feitosArr.some(f =>
+    (chaveItem && gerarChaveUnicaFeito(f) === chaveItem) ||
     (item.paymentId && f.paymentId && item.paymentId === f.paymentId) ||
     (f.data === item.data && f.horaInicio === item.horaInicio && normTxt(f.cliente) === normTxt(item.cliente) && f.servico === item.servico)
   );
@@ -907,7 +1079,7 @@ function jaEstaConcluidoNoHistorico(item) {
 
 async function baixarSupabase() {
   try {
-    const feitosLocais = Array.isArray(est.feitosHistorico) ? est.feitosHistorico : [];
+    const feitosLocais = mesclarFeitosSemDuplicar(est.feitosHistorico, []);
     const ativosLocaisAntes = Array.isArray(est.registros) ? est.registros.filter(r => !r.concluido) : [];
     let registrosDoEstado = [];
     let clientesDoEstado = [];
@@ -942,12 +1114,13 @@ async function baixarSupabase() {
       }
     }
 
-    const [remotos, estRem, cliRem, respAg, diasRem] = await Promise.all([
+    const [remotos, estRem, cliRem, respAg, diasRem, respFeitos] = await Promise.all([
       buscarServicosDiretoDoBanco(),
       buscarEstoqueDiretoDoBanco(),
       buscarClientesDiretoDoBanco(),
       buscarAgendamentosDiretoDoBanco(),
-      buscarDiasDiretoDoBanco()
+      buscarDiasDiretoDoBanco(),
+      buscarFeitosDiretoDoBanco()
     ]);
 
     if (remotos.length > 0) est.servicos = remotos;
@@ -956,6 +1129,12 @@ async function baixarSupabase() {
       est.clientes = deduplicarClientes(cliRem);
     } else {
       est.clientes = deduplicarClientes(est.clientes);
+    }
+
+    if (respFeitos.ok) {
+      est.feitosHistorico = mesclarFeitosSemDuplicar(respFeitos.itens, feitosLocais);
+    } else {
+      est.feitosHistorico = feitosLocais;
     }
 
     if (respAg.ok) {
@@ -974,6 +1153,7 @@ async function baixarSupabase() {
             valorTotal: Math.max(Number(itemBanco.valorTotal || 0), Number(matchLocal.valorTotal || 0)),
             valorSinalPago: Math.max(Number(itemBanco.valorSinalPago || 0), Number(matchLocal.valorSinalPago || 0)),
             sinalPago: Boolean(itemBanco.sinalPago || matchLocal.sinalPago),
+            pagoIntegralmente: Boolean(itemBanco.pagoIntegralmente || matchLocal.pagoIntegralmente),
             observacaoItem: itemBanco.observacaoItem || matchLocal.observacaoItem || "",
             cabeloInfo: itemBanco.cabeloInfo || matchLocal.cabeloInfo || "",
             dificuldadeCabelo: itemBanco.dificuldadeCabelo || matchLocal.dificuldadeCabelo || "Medio",
