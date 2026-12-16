@@ -785,7 +785,12 @@ function moverRegistroParaFeitos(item, motivoAutomatico = "") {
   if (!item) return;
   if (!Array.isArray(est.feitosHistorico)) est.feitosHistorico = [];
 
+  const chaveItem = typeof gerarChaveUnicaFeito === "function"
+    ? gerarChaveUnicaFeito(item)
+    : `${item.data}::${item.horaInicio}::${normTxt(item.cliente)}::${normTxt(item.servico)}`;
+
   const jaExiste = est.feitosHistorico.some(f =>
+    (chaveItem && typeof gerarChaveUnicaFeito === "function" && gerarChaveUnicaFeito(f) === chaveItem) ||
     (item.paymentId && f.paymentId && item.paymentId === f.paymentId) ||
     (f.data === item.data && f.horaInicio === item.horaInicio && normTxt(f.cliente) === normTxt(item.cliente) && f.servico === item.servico)
   );
@@ -795,15 +800,23 @@ function moverRegistroParaFeitos(item, motivoAutomatico = "") {
     const totalVal = Number(item.valorTotal) || 0;
     const jaPagoAntes = obterValorRecebidoRegistro(item);
     const restanteNaConclusao = obterRestanteReceberRegistro(item);
-    est.feitosHistorico.unshift({
+    const novoFeito = {
       ...item,
+      chaveUnica: chaveItem,
       concluido: true,
       pagoIntegralmente: true,
       valorPagoAntesConclusao: jaPagoAntes,
       valorRestanteRecebidoNaConclusao: restanteNaConclusao,
       valorPagoTotal: totalVal,
       concluidoEm: motivoAutomatico ? `${agoraStr} (${motivoAutomatico})` : agoraStr
-    });
+    };
+    est.feitosHistorico.unshift(novoFeito);
+
+    if (typeof enviarFeitoUnicoParaSupabase === "function") {
+      enviarFeitoUnicoParaSupabase(novoFeito).then(() => {
+        if (typeof enviarSupabase === "function") enviarSupabase();
+      }).catch(() => {});
+    }
   }
 }
 
@@ -847,9 +860,15 @@ async function concluirAg(idx) {
 
 function excluirHistoricoFeito(idx) {
   if (!Array.isArray(est.feitosHistorico) || !est.feitosHistorico[idx]) return;
+  const removido = est.feitosHistorico[idx];
   est.feitosHistorico.splice(idx, 1);
   renderTudo();
   try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
+  if (typeof removerFeitoNoSupabase === "function") {
+    removerFeitoNoSupabase(removido).then(() => {
+      if (typeof enviarSupabase === "function") enviarSupabase();
+    }).catch(() => {});
+  }
 }
 
 function limparHistoricoFeitos() {
@@ -858,6 +877,11 @@ function limparHistoricoFeitos() {
   est.feitosHistorico = [];
   renderTudo();
   try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
+  if (typeof limparFeitosNoSupabase === "function") {
+    limparFeitosNoSupabase().then(() => {
+      if (typeof enviarSupabase === "function") enviarSupabase();
+    }).catch(() => {});
+  }
 }
 
 async function removerAgendamentoNoSupabase(item) {
