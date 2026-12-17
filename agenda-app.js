@@ -245,14 +245,36 @@ function atualizarVisibilidadeCamposBaseAvulso() {
   if (!selBase || !boxAvulso) return;
   if (selBase.value === "novo") {
     boxAvulso.classList.remove("oculto");
+    boxAvulso.style.display = "grid";
   } else {
     boxAvulso.classList.add("oculto");
+    boxAvulso.style.display = "none";
   }
 }
 
 function garantirBlocosMateriaisAgendamento() {
   const selCab = document.getElementById("agCabelo");
   const selQtd = document.getElementById("agQtdPct");
+  const baseBoxExistente = document.getElementById("agBlocoMaterialBase");
+
+  if (baseBoxExistente && !document.getElementById("agBaseAvulsoBox")) {
+    const avulsoDiv = document.createElement("div");
+    avulsoDiv.id = "agBaseAvulsoBox";
+    avulsoDiv.className = "oculto";
+    avulsoDiv.style.display = "none";
+    avulsoDiv.style.gridTemplateColumns = "repeat(auto-fit, minmax(140px, 1fr))";
+    avulsoDiv.style.gap = "6px";
+    avulsoDiv.style.marginTop = "8px";
+    avulsoDiv.innerHTML = `
+      <select id="agBaseAvulsoCat" onchange="aoMudarSelecaoAgendamento()">
+        <option value="Jumbo">Jumbo</option>
+        <option value="Fibra">Fibra</option>
+      </select>
+      <input type="text" id="agBaseAvulsoNome" placeholder="Modelo / Cor / Tam (ex: Fibra Ondulada Amarela)" oninput="aoMudarSelecaoAgendamento()">
+    `;
+    baseBoxExistente.appendChild(avulsoDiv);
+  }
+
   if (!selCab || !selQtd) return;
 
   if (!document.getElementById("agBlocoMaterialBase")) {
@@ -277,12 +299,12 @@ function garantirBlocosMateriaisAgendamento() {
         <input type="number" id="agBaseQtd" min="1" value="1" style="width:82px;" onchange="aoMudarSelecaoAgendamento()" oninput="aoMudarSelecaoAgendamento()">
         <span style="font-size:0.82em;">pct (incluso)</span>
       </div>
-      <div id="agBaseAvulsoBox" class="oculto" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));gap:6px;margin-top:8px;">
+      <div id="agBaseAvulsoBox" class="oculto" style="display:none;grid-template-columns:repeat(auto-fit, minmax(140px, 1fr));gap:6px;margin-top:8px;">
         <select id="agBaseAvulsoCat" onchange="aoMudarSelecaoAgendamento()">
-          <option value="Jumbo">Categoria: Jumbo</option>
-          <option value="Fibra">Categoria: Fibra</option>
+          <option value="Jumbo">Jumbo</option>
+          <option value="Fibra">Fibra</option>
         </select>
-        <input type="text" id="agBaseAvulsoNome" placeholder="Modelo / Cor / Tam (ex: Jumbo Preto #1 60cm)" oninput="aoMudarSelecaoAgendamento()">
+        <input type="text" id="agBaseAvulsoNome" placeholder="Modelo / Cor / Tam (ex: Fibra Ondulada Amarela)" oninput="aoMudarSelecaoAgendamento()">
       </div>
     `;
 
@@ -420,7 +442,7 @@ function adicionarLinhaMaterialExtra(itemNomePre = "", qtdPre = 1, catPre = "Jum
 
   const avulsoWrap = document.createElement("div");
   avulsoWrap.className = "ag-extra-avulso-box oculto";
-  avulsoWrap.style.display = "flex";
+  avulsoWrap.style.display = "none";
   avulsoWrap.style.gap = "6px";
   avulsoWrap.style.flexWrap = "wrap";
   avulsoWrap.style.width = "100%";
@@ -438,7 +460,7 @@ function adicionarLinhaMaterialExtra(itemNomePre = "", qtdPre = 1, catPre = "Jum
   const inpNomeAv = document.createElement("input");
   inpNomeAv.type = "text";
   inpNomeAv.className = "ag-extra-avulso-nome";
-  inpNomeAv.placeholder = "Modelo / Cor / Tam (ex: Super X Preto #1)";
+  inpNomeAv.placeholder = "Modelo / Cor / Tam (ex: Fibra Ondulada Amarela)";
   inpNomeAv.style.flex = "2 1 160px";
 
   const inpPrecoAv = document.createElement("input");
@@ -456,8 +478,10 @@ function adicionarLinhaMaterialExtra(itemNomePre = "", qtdPre = 1, catPre = "Jum
   const atualizarAvulsoLinha = () => {
     if (sel.value === "novo") {
       avulsoWrap.classList.remove("oculto");
+      avulsoWrap.style.display = "flex";
     } else {
       avulsoWrap.classList.add("oculto");
+      avulsoWrap.style.display = "none";
     }
   };
 
@@ -1050,7 +1074,10 @@ function limparCamposAvulsosBase() {
   const boxAvulso = document.getElementById("agBaseAvulsoBox");
   if (inpAvulsoNome) inpAvulsoNome.value = "";
   if (selAvulsoCat) selAvulsoCat.value = "Jumbo";
-  if (boxAvulso) boxAvulso.classList.add("oculto");
+  if (boxAvulso) {
+    boxAvulso.classList.add("oculto");
+    boxAvulso.style.display = "none";
+  }
 }
 
 function abrirFormNovoAg() {
