@@ -562,19 +562,11 @@ function renderTudo() {
     });
 
   document.getElementById("listaServicos").innerHTML = servicosFiltrados.length ? servicosFiltrados.map(s => {
-    const regras = obterRegrasMaterialServico(s);
     const detalheValores = s.tipoMedida === "variacao_unica"
       ? `${s.variacao || "Único"}: ${formatarHoras(s.medioHoras)} • R$ ${formatarMoedaBr(s.precoMedio)}`
       : `Curto: ${formatarHoras(s.curtoHoras)} (R$ ${formatarMoedaBr(s.precoCurto)}) • Médio: ${formatarHoras(s.medioHoras)} (R$ ${formatarMoedaBr(s.precoMedio)}) • Longo: ${formatarHoras(s.longoHoras)} (R$ ${formatarMoedaBr(s.precoLongo)})`;
 
-    const baseResumo = regras.baseTipo === "nenhum"
-      ? "Base: Sem material"
-      : `Base: ${regras.baseTipo.toUpperCase()}${regras.baseModelo ? ` (${regras.baseModelo})` : ""}`;
-    const addResumo = regras.adicionalTipo === "nenhum"
-      ? "Extra: Bloqueado"
-      : `Extra: ${regras.adicionalTipo === "ambos" ? "Jumbo ou Fibra" : regras.adicionalTipo}`;
-
-    const obsExtra = [baseResumo, addResumo, s.limiteDivisoes, s.observacao].filter(Boolean).join(" • ");
+    const obsExtra = [s.limiteDivisoes, s.observacao].filter(Boolean).join(" • ");
 
     return `
       <div class="card-item">
