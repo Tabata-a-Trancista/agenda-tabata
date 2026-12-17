@@ -364,14 +364,17 @@
             <div id="srvTituloTamanhoUnico" style="font-weight:700; font-size:0.88em; color:var(--ouro-brilho, #d4af37); margin-bottom:8px;">
               Tamanho Único — Horas e Valor da Variação
             </div>
+            <div style="font-size:0.78em; opacity:0.85; margin-bottom:8px;">
+              Digite o nome da variação no campo <strong>Variação</strong> acima (ex: <strong>Simples</strong> ou <strong>Desenhado</strong>) e salve uma variação por vez.
+            </div>
             <div class="row-2">
               <div class="campo" style="margin-bottom:0;">
-                <label id="srvLblHorasUnico" for="srvVariacaoHoras">Horas da Variação</label>
-                <input id="srvVariacaoHoras" type="text" inputmode="decimal" placeholder="Ex: 1 (Simples) ou 2 (Desenhado)" />
+                <label id="srvLblHorasUnico" for="srvVariacaoHoras">Horas da Variação (só número)</label>
+                <input id="srvVariacaoHoras" type="text" inputmode="decimal" placeholder="Ex: 1 ou 2" />
               </div>
               <div class="campo" style="margin-bottom:0;">
                 <label id="srvLblPrecoUnico" for="srvPrecoVariacao">Valor da Variação (R$)</label>
-                <input id="srvPrecoVariacao" type="number" step="0.01" min="0" placeholder="Ex: 50.00 (Simples) ou 70.00 (Desenhado)" />
+                <input id="srvPrecoVariacao" type="number" step="0.01" min="0" placeholder="Ex: 50.00 ou 70.00" />
               </div>
             </div>
           </div>
