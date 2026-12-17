@@ -76,6 +76,27 @@ function setFiltroSrv(cat) {
   renderTudo();
 }
 
+function normalizarTipoMedidaSelect(val) {
+  const bruto = String(val || "").trim().toLowerCase();
+  if (bruto === "simples") return "simples";
+  if (bruto === "desenhada" || bruto === "desenhado") return "desenhada";
+  if (bruto === "variacao_unica" || bruto === "unica" || bruto === "única") return "variacao_unica";
+  return "tamanho";
+}
+
+function ehTipoMedidaUnica(val) {
+  const t = normalizarTipoMedidaSelect(val);
+  return t === "variacao_unica" || t === "simples" || t === "desenhada";
+}
+
+function rotuloTipoMedida(val, variacaoFallback = "") {
+  const t = normalizarTipoMedidaSelect(val);
+  if (t === "simples") return "Simples";
+  if (t === "desenhada") return "Desenhada";
+  if (t === "variacao_unica") return variacaoFallback || "Único";
+  return "Curto / Médio / Longo";
+}
+
 function limparFormServico() {
   garantirControlesMateriaisServico();
   document.getElementById("srvIdxEdicao").value = "-1";
@@ -111,7 +132,7 @@ function salvarServico() {
   const longoHoras = lerDuracaoHoras(document.getElementById("srvLongoHoras").value, null, medioHoras);
 
   const variacao = normalizarVariacaoNome(document.getElementById("srvVariacao").value || "Sem Jumbo", nome);
-  const tipoMedida = document.getElementById("srvTipoMedida").value || "tamanho";
+  const tipoMedida = normalizarTipoMedidaSelect(document.getElementById("srvTipoMedida").value);
   const materialBaseTipo = document.getElementById("srvMaterialBaseTipo")?.value || "nenhum";
   const materialBaseModelo = (document.getElementById("srvMaterialBaseModelo")?.value || "").trim();
   const aceitaAdicionalTipo = document.getElementById("srvAceitaAdicionalTipo")?.value || "ambos";
@@ -157,7 +178,7 @@ function editarServico(idx) {
   document.getElementById("srvNome").value = s.nome;
   document.getElementById("srvCat").value = s.categoria || "Feminino";
   document.getElementById("srvVariacao").value = s.variacao || "Sem Jumbo";
-  document.getElementById("srvTipoMedida").value = s.tipoMedida || "tamanho";
+  document.getElementById("srvTipoMedida").value = normalizarTipoMedidaSelect(s.tipoMedida);
   const selBase = document.getElementById("srvMaterialBaseTipo");
   if (selBase) selBase.value = regras.baseTipo;
   const inpMod = document.getElementById("srvMaterialBaseModelo");
@@ -562,8 +583,9 @@ function renderTudo() {
     });
 
   document.getElementById("listaServicos").innerHTML = servicosFiltrados.length ? servicosFiltrados.map(s => {
-    const detalheValores = s.tipoMedida === "variacao_unica"
-      ? `${s.variacao || "Único"}: ${formatarHoras(s.medioHoras)} • R$ ${formatarMoedaBr(s.precoMedio)}`
+    const ehUnica = ehTipoMedidaUnica(s.tipoMedida);
+    const detalheValores = ehUnica
+      ? `${rotuloTipoMedida(s.tipoMedida, s.variacao)}: ${formatarHoras(s.medioHoras)} • R$ ${formatarMoedaBr(s.precoMedio)}`
       : `Curto: ${formatarHoras(s.curtoHoras)} (R$ ${formatarMoedaBr(s.precoCurto)}) • Médio: ${formatarHoras(s.medioHoras)} (R$ ${formatarMoedaBr(s.precoMedio)}) • Longo: ${formatarHoras(s.longoHoras)} (R$ ${formatarMoedaBr(s.precoLongo)})`;
 
     const obsExtra = [s.limiteDivisoes, s.observacao].filter(Boolean).join(" • ");
