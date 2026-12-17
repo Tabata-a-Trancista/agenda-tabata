@@ -314,64 +314,64 @@
 
           <div class="row-2">
             <div class="campo">
-              <label>Tipo de Medida</label>
+              <label for="srvTipoMedida">Medida do Serviço</label>
               <select id="srvTipoMedida" onchange="atualizarCamposPorTipoMedidaSrv()">
                 <option value="tamanho">Curto / Médio / Longo</option>
-                <option value="simples">Simples</option>
-                <option value="desenhada">Desenhada</option>
-                <option value="variacao_unica">Variação Única</option>
+                <option value="tamanho_unico">Tamanho Único (Ex: Tiara — Simples / Desenhado)</option>
               </select>
             </div>
             <div class="campo">
-              <label>Limite de Divisões (Opcional)</label>
+              <label for="srvLimiteDiv">Limite de Divisões (Opcional)</label>
               <input id="srvLimiteDiv" type="text" placeholder="Ex: Até 90 divisões" />
             </div>
           </div>
 
+          <!-- QUANDO A MEDIDA É CURTO / MÉDIO / LONGO -->
           <div id="srvBlocoTamanhos">
             <div class="row-3">
               <div class="campo">
-                <label>Curto (horas)</label>
-                <input id="srvCurtoHoras" type="text" inputmode="decimal" placeholder="Ex: 2 ou 0.67" />
+                <label for="srvCurtoHoras">Curto (horas)</label>
+                <input id="srvCurtoHoras" type="text" inputmode="decimal" placeholder="Ex: 6 ou 0.67" />
               </div>
               <div class="campo">
-                <label>Médio (horas)</label>
-                <input id="srvMedioHoras" type="text" inputmode="decimal" placeholder="Ex: 4 ou 1.5" />
+                <label for="srvMedioHoras">Médio (horas)</label>
+                <input id="srvMedioHoras" type="text" inputmode="decimal" placeholder="Ex: 7 ou 1.5" />
               </div>
               <div class="campo">
-                <label>Longo (horas)</label>
-                <input id="srvLongoHoras" type="text" inputmode="decimal" placeholder="Ex: 6 ou 2" />
+                <label for="srvLongoHoras">Longo (horas)</label>
+                <input id="srvLongoHoras" type="text" inputmode="decimal" placeholder="Ex: 8 ou 2" />
               </div>
             </div>
 
             <div class="row-3">
               <div class="campo">
-                <label>Valor Curto (R$)</label>
+                <label for="srvPrecoC">Valor Curto (R$)</label>
                 <input id="srvPrecoC" type="number" step="0.01" min="0" />
               </div>
               <div class="campo">
-                <label>Valor Médio (R$)</label>
+                <label for="srvPrecoM">Valor Médio (R$)</label>
                 <input id="srvPrecoM" type="number" step="0.01" min="0" />
               </div>
               <div class="campo">
-                <label>Valor Longo (R$)</label>
+                <label for="srvPrecoL">Valor Longo (R$)</label>
                 <input id="srvPrecoL" type="number" step="0.01" min="0" />
               </div>
             </div>
           </div>
 
-          <div id="srvBlocoVariacaoUnica" class="oculto" style="margin-bottom:10px; padding:10px; border-radius:8px; border:1px solid rgba(212, 175, 55, 0.35); background:rgba(212, 175, 55, 0.05);">
-            <div id="srvTituloVariacaoUnica" style="font-weight:700; font-size:0.88em; color:var(--ouro-brilho, #d4af37); margin-bottom:8px;">
-              Horas e Valor da Variação
+          <!-- QUANDO A MEDIDA É TAMANHO ÚNICO (VARIAÇÃO: SIMPLES / DESENHADO / OUTRA) -->
+          <div id="srvBlocoTamanhoUnico" class="oculto" style="margin-bottom:10px; padding:10px; border-radius:8px; border:1px solid rgba(212, 175, 55, 0.35); background:rgba(212, 175, 55, 0.05);">
+            <div id="srvTituloTamanhoUnico" style="font-weight:700; font-size:0.88em; color:var(--ouro-brilho, #d4af37); margin-bottom:8px;">
+              Tamanho Único — Horas e Valor da Variação
             </div>
             <div class="row-2">
               <div class="campo" style="margin-bottom:0;">
-                <label id="srvLblHorasVariacao" for="srvVariacaoHoras">Tempo / Horas</label>
-                <input id="srvVariacaoHoras" type="text" inputmode="decimal" placeholder="Ex: 2 ou 1.5" />
+                <label id="srvLblHorasUnico" for="srvVariacaoHoras">Horas da Variação</label>
+                <input id="srvVariacaoHoras" type="text" inputmode="decimal" placeholder="Ex: 1 (Simples) ou 2 (Desenhado)" />
               </div>
               <div class="campo" style="margin-bottom:0;">
-                <label id="srvLblPrecoVariacao" for="srvPrecoVariacao">Valor (R$)</label>
-                <input id="srvPrecoVariacao" type="number" step="0.01" min="0" placeholder="Ex: 80.00" />
+                <label id="srvLblPrecoUnico" for="srvPrecoVariacao">Valor da Variação (R$)</label>
+                <input id="srvPrecoVariacao" type="number" step="0.01" min="0" placeholder="Ex: 50.00 (Simples) ou 70.00 (Desenhado)" />
               </div>
             </div>
           </div>
