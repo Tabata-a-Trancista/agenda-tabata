@@ -1,3 +1,67 @@
+function obterSlotsHorarioAgenda() {
+  const slots = [];
+  for (let m = 8 * 60; m <= 18 * 60; m += 30) {
+    slots.push(minParaHhmm(m));
+  }
+  return slots;
+}
+
+function normalizarSlotHorario08a18(txt) {
+  const min = hhmmParaMin(txt);
+  if (min === null) return "08:00";
+  const clamped = Math.max(8 * 60, Math.min(18 * 60, min));
+  const arredondado = Math.round((clamped - 8 * 60) / 30) * 30 + 8 * 60;
+  return minParaHhmm(Math.max(8 * 60, Math.min(18 * 60, arredondado)));
+}
+
+function garantirSelectSlotsHorario08a18(valorPreferido = "08:00") {
+  const inputIni = document.getElementById("agHoraIni");
+  if (!inputIni) return null;
+
+  let selIni = document.getElementById("agHoraIniSlot");
+  const slots = obterSlotsHorarioAgenda();
+
+  if (!selIni) {
+    selIni = document.createElement("select");
+    selIni.id = "agHoraIniSlot";
+    selIni.innerHTML = slots.map(h => `<option value="${h}">${h}</option>`).join("");
+    selIni.addEventListener("change", () => {
+      inputIni.value = selIni.value;
+      terminoEditadoManual = false;
+      aoMudarSelecaoAgendamento();
+    });
+    inputIni.insertAdjacentElement("afterend", selIni);
+    inputIni.style.display = "none";
+  }
+
+  const slotVal = normalizarSlotHorario08a18(valorPreferido || inputIni.value || "08:00");
+  selIni.value = slotVal;
+  inputIni.value = slotVal;
+  return selIni;
+}
+
+function obterInicioMinimoDiaPorMadrugada(dataIso) {
+  const prevDate = new Date(`${dataIso}T12:00:00`);
+  if (isNaN(prevDate.getTime())) return 8 * 60;
+  prevDate.setDate(prevDate.getDate() - 1);
+  const dataAnteriorIso = isoData(prevDate.getFullYear(), prevDate.getMonth(), prevDate.getDate());
+
+  let minLiberado = 8 * 60;
+  (Array.isArray(est.registros) ? est.registros : []).forEach(r => {
+    if (!r || r.concluido || r.data !== dataAnteriorIso) return;
+    const fimMin = hhmmParaMin(r.horaTermino);
+    if (fimMin === null) return;
+    if (fimMin >= 120 && fimMin <= 240) {
+      const liberacaoMadrugada = fimMin + 6 * 60;
+      if (liberacaoMadrugada > minLiberado) {
+        minLiberado = liberacaoMadrugada;
+      }
+    }
+  });
+
+  return Math.max(8 * 60, Math.min(10 * 60, minLiberado));
+}
+
 function consolidarConsumoMateriais(mats) {
   const mapa = new Map();
   const lista = [];
@@ -282,9 +346,14 @@ function aoMudarPagoIntegralmente() {
 function aoMudarSelecaoAgendamento(manterBaseAtual = false) {
   const info = calcularResumoAgendamentoAtual(null, manterBaseAtual);
   const chk = garantirControlePagoIntegralmente();
-  const ini = hhmmParaMin(document.getElementById("agHoraIni").value);
+  const selSlot = garantirSelectSlotsHorario08a18(document.getElementById("agHoraIni").value);
+  const ini = hhmmParaMin(selSlot ? selSlot.value : document.getElementById("agHoraIni").value);
+
   if (!terminoEditadoManual && ini !== null) {
-    document.getElementById("agHoraFim").value = minParaHhmm(ini + info.dur);
+    const fimBruto = ini + info.dur;
+    const limiteMadrugada = 28 * 60;
+    const fimAjustado = Math.min(fimBruto, limiteMadrugada);
+    document.getElementById("agHoraFim").value = minParaHhmm(fimAjustado);
   }
 
   const lblRes = document.getElementById("resumoCalculoAg");
@@ -380,7 +449,11 @@ function abrirFormNovoAg() {
   limparCamposAvulsosBase();
   const inpBaseQtd = document.getElementById("agBaseQtd");
   if (inpBaseQtd) inpBaseQtd.value = "1";
-  document.getElementById("agHoraIni").value = "09:00";
+
+  const minInicioDia = obterInicioMinimoDiaPorMadrugada(dataIso);
+  const horaPadrao = normalizarSlotHorario08a18(minParaHhmm(minInicioDia));
+  garantirSelectSlotsHorario08a18(horaPadrao);
+  document.getElementById("agHoraIni").value = horaPadrao;
   document.getElementById("agTamanho").value = "Medio";
   document.getElementById("agDif").value = "Medio";
   document.getElementById("agObsItem").value = "";
@@ -430,10 +503,11 @@ function popularSelectsAg(indiceAlvo = -1) {
 }
 
 function confirmarAgendamento() {
-  const hIniStr = document.getElementById("agHoraIni").value;
+  const selSlot = garantirSelectSlotsHorario08a18(document.getElementById("agHoraIni").value);
+  const hIniStr = selSlot ? selSlot.value : normalizarSlotHorario08a18(document.getElementById("agHoraIni").value);
   const ini = hhmmParaMin(hIniStr);
-  if (ini === null) {
-    alert("Informe a hora inicial válida (HH:MM).");
+  if (ini === null || ini < 8 * 60 || ini > 18 * 60) {
+    alert("Horário inicial permitido das 08:00 às 18:00 (de 30 em 30 min).");
     return;
   }
 
@@ -443,26 +517,45 @@ function confirmarAgendamento() {
 
   let dur = info.dur;
   const fimInformado = hhmmParaMin(document.getElementById("agHoraFim").value);
-  let fim = ini + dur;
+  let fimMinAbs = ini + dur;
   if (fimInformado !== null) {
-    fim = fimInformado;
+    fimMinAbs = fimInformado < ini ? fimInformado + 1440 : fimInformado;
     dur = calcularDuracaoComVirada(ini, fimInformado, info.dur);
+  }
+
+  const limiteMadrugadaMin = 28 * 60;
+  if (fimMinAbs > limiteMadrugadaMin) {
+    alert("O término não pode ultrapassar 04:00 da madrugada.");
+    return;
   }
 
   const anteriorEdit = (idxEdicaoAg >= 0 && est.registros[idxEdicaoAg]) ? est.registros[idxEdicaoAg] : null;
   const dataAg = anteriorEdit?.data || isoData(est.anoAtual, est.mesSelecionado, est.diaSelecionado);
+  const minInicioPermitido = obterInicioMinimoDiaPorMadrugada(dataAg);
+  if (ini < minInicioPermitido) {
+    alert(`Por descanso da madrugada anterior, o primeiro horário disponível neste dia é ${minParaHhmm(minInicioPermitido)}.`);
+    return;
+  }
+
   const horaIniFmt = minParaHhmm(ini);
-  const conflitoMesmoHorario = est.registros.some((r, idx) => {
-    if (idx === idxEdicaoAg || r.concluido) return false;
-    return r.data === dataAg && r.horaInicio === horaIniFmt;
+  const folgaPadrao = 60;
+  const novoFimComFolga = fimMinAbs + folgaPadrao;
+
+  const conflitoHorario = est.registros.some((r, idx) => {
+    if (idx === idxEdicaoAg || r.concluido || r.data !== dataAg) return false;
+    const rIni = hhmmParaMin(r.horaInicio);
+    if (rIni === null) return false;
+    const rDur = Number(r.duracaoMin) || 120;
+    const rFolga = Number(r.folgaMin) || 60;
+    const rFimComFolga = rIni + rDur + rFolga;
+    return ini < rFimComFolga && novoFimComFolga > rIni;
   });
-  if (conflitoMesmoHorario) {
-    alert("Já existe um agendamento nesse mesmo dia e horário.");
+  if (conflitoHorario) {
+    alert("Conflito de horário ou intervalo de descanso de 1h com outro agendamento deste dia.");
     return;
   }
 
   const consumosPlanejados = consolidarConsumoMateriais(info.mats);
-
   const cli = est.clientes[parseInt(document.getElementById("agCliente").value || "0", 10)];
   const lidoCampo = lerValorInteligenteReais(document.getElementById("agSinalPago"));
   const inputExtra = document.getElementById("agValorExtraPago");
@@ -493,20 +586,18 @@ function confirmarAgendamento() {
   }
 
   const obsItemVal = (document.getElementById("agObsItem").value || "").trim();
-
   const ehUnico = Boolean(info.srv && (info.srv.tipoMedida === "variacao_unica" || info.srv.tipoMedida === "simples" || info.srv.tipoMedida === "desenhada"));
   const descTam = ehUnico
     ? (info.srv.variacao || "Único")
     : `${info.tam}${info.srv && info.srv.variacao ? ` • ${info.srv.variacao}` : ""}`;
-
   const cabeloResumoTxt = montarTextoCabeloResumo(info.mats);
 
   const reg = {
     data: dataAg,
     horaInicio: horaIniFmt,
-    horaTermino: minParaHhmm(fim),
+    horaTermino: minParaHhmm(fimMinAbs),
     duracaoMin: dur,
-    folgaMin: 60,
+    folgaMin: folgaPadrao,
     bloqueioDia: false,
     concluido: false,
     estoqueBaixadoNaConclusao: false,
@@ -587,6 +678,7 @@ function editarAg(idx) {
 
   sincronizarControlesPorServico(srv, tam, r.servico || "", r.cabeloInfo || "", true);
   document.getElementById("agTamanho").value = tam;
+  garantirSelectSlotsHorario08a18(r.horaInicio);
   document.getElementById("agHoraIni").value = r.horaInicio;
   document.getElementById("agHoraFim").value = r.horaTermino || "";
   document.getElementById("agDif").value = r.dificuldadeCabelo || "Medio";
