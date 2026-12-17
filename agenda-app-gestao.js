@@ -78,50 +78,50 @@ function setFiltroSrv(cat) {
 
 function normalizarTipoMedidaSelect(val) {
   const bruto = String(val || "").trim().toLowerCase();
-  if (bruto === "simples") return "simples";
-  if (bruto === "desenhada" || bruto === "desenhado") return "desenhada";
-  if (bruto === "variacao_unica" || bruto === "unica" || bruto === "única") return "variacao_unica";
+  if (
+    bruto === "tamanho_unico" ||
+    bruto === "variacao_unica" ||
+    bruto === "unica" ||
+    bruto === "única" ||
+    bruto === "simples" ||
+    bruto === "desenhada" ||
+    bruto === "desenhado"
+  ) {
+    return "tamanho_unico";
+  }
   return "tamanho";
 }
 
 function ehTipoMedidaUnica(val) {
-  const t = normalizarTipoMedidaSelect(val);
-  return t === "variacao_unica" || t === "simples" || t === "desenhada";
-}
-
-function rotuloTipoMedida(val, variacaoFallback = "") {
-  const t = normalizarTipoMedidaSelect(val);
-  if (t === "simples") return "Simples";
-  if (t === "desenhada") return "Desenhada";
-  if (t === "variacao_unica") return variacaoFallback || "Único";
-  return "Curto / Médio / Longo";
+  return normalizarTipoMedidaSelect(val) === "tamanho_unico";
 }
 
 function atualizarCamposPorTipoMedidaSrv() {
   const selTipo = document.getElementById("srvTipoMedida");
   const blocoTam = document.getElementById("srvBlocoTamanhos");
-  const blocoVar = document.getElementById("srvBlocoVariacaoUnica");
-  const tituloVar = document.getElementById("srvTituloVariacaoUnica");
-  const lblHoras = document.getElementById("srvLblHorasVariacao");
-  const lblPreco = document.getElementById("srvLblPrecoVariacao");
+  const blocoUnico = document.getElementById("srvBlocoTamanhoUnico");
+  const tituloUnico = document.getElementById("srvTituloTamanhoUnico");
+  const lblHoras = document.getElementById("srvLblHorasUnico");
+  const lblPreco = document.getElementById("srvLblPrecoUnico");
   const inpVar = document.getElementById("srvVariacao");
 
-  if (!selTipo || !blocoTam || !blocoVar) return;
-  const tipo = normalizarTipoMedidaSelect(selTipo.value);
-  const isUnica = ehTipoMedidaUnica(tipo);
+  if (!selTipo || !blocoTam || !blocoUnico) return;
+  const isUnico = ehTipoMedidaUnica(selTipo.value);
 
-  blocoTam.classList.toggle("oculto", isUnica);
-  blocoVar.classList.toggle("oculto", !isUnica);
+  blocoTam.classList.toggle("oculto", isUnico);
+  blocoUnico.classList.toggle("oculto", !isUnico);
 
-  if (isUnica) {
-    const rotulo = tipo === "simples"
-      ? "Simples"
-      : (tipo === "desenhada" ? "Desenhada" : ((inpVar?.value || "").trim() || "Variação Única"));
-    if (tituloVar) tituloVar.textContent = `Horas e Valor — ${rotulo}`;
-    if (lblHoras) lblHoras.textContent = `Horas (${rotulo})`;
-    if (lblPreco) lblPreco.textContent = `Valor ${rotulo} (R$)`;
-    if (inpVar && !inpVar.value.trim() && (tipo === "simples" || tipo === "desenhada")) {
-      inpVar.placeholder = `Ex: ${rotulo}`;
+  if (isUnico) {
+    const varNome = (inpVar?.value || "").trim();
+    const rotuloVar = varNome || "Variação";
+    if (tituloUnico) {
+      tituloUnico.textContent = `Tamanho Único • ${rotuloVar}`;
+    }
+    if (lblHoras) {
+      lblHoras.textContent = `Horas (${rotuloVar})`;
+    }
+    if (lblPreco) {
+      lblPreco.textContent = `Valor ${rotuloVar} (R$)`;
     }
   }
 }
@@ -164,13 +164,10 @@ function salvarServico() {
   }
 
   const tipoMedida = normalizarTipoMedidaSelect(document.getElementById("srvTipoMedida").value);
-  const isUnica = ehTipoMedidaUnica(tipoMedida);
+  const isUnico = ehTipoMedidaUnica(tipoMedida);
 
   const varDigitada = document.getElementById("srvVariacao").value.trim();
-  const variacaoPadrao = tipoMedida === "simples"
-    ? "Simples"
-    : (tipoMedida === "desenhada" ? "Desenhada" : "Sem Jumbo");
-  const variacao = normalizarVariacaoNome(varDigitada || variacaoPadrao, nome);
+  const variacao = normalizarVariacaoNome(varDigitada || (isUnico ? "Simples" : "Sem Jumbo"), nome);
 
   let curtoHoras;
   let medioHoras;
@@ -179,7 +176,7 @@ function salvarServico() {
   let precoMedio;
   let precoLongo;
 
-  if (isUnica) {
+  if (isUnico) {
     const horasVar = lerDuracaoHoras(document.getElementById("srvVariacaoHoras")?.value, null, 2);
     const precoVar = lerNumero(document.getElementById("srvPrecoVariacao")?.value, 0);
     curtoHoras = horasVar;
@@ -207,7 +204,7 @@ function salvarServico() {
     nome,
     categoria,
     variacao,
-    tipo_medida: tipoMedida,
+    tipo_medida: isUnico ? "variacao_unica" : "tamanho",
     materialBaseTipo,
     materialBaseModelo,
     aceitaAdicionalTipo,
@@ -660,7 +657,7 @@ function renderTudo() {
   document.getElementById("listaServicos").innerHTML = servicosFiltrados.length ? servicosFiltrados.map(s => {
     const ehUnica = ehTipoMedidaUnica(s.tipoMedida);
     const detalheValores = ehUnica
-      ? `${rotuloTipoMedida(s.tipoMedida, s.variacao)}: ${formatarHoras(s.medioHoras)} • R$ ${formatarMoedaBr(s.precoMedio)}`
+      ? `Tamanho Único (${s.variacao || "Único"}): ${formatarHoras(s.medioHoras)} • R$ ${formatarMoedaBr(s.precoMedio)}`
       : `Curto: ${formatarHoras(s.curtoHoras)} (R$ ${formatarMoedaBr(s.precoCurto)}) • Médio: ${formatarHoras(s.medioHoras)} (R$ ${formatarMoedaBr(s.precoMedio)}) • Longo: ${formatarHoras(s.longoHoras)} (R$ ${formatarMoedaBr(s.precoLongo)})`;
 
     const obsExtra = [s.limiteDivisoes, s.observacao].filter(Boolean).join(" • ");
