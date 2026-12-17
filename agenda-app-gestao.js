@@ -97,10 +97,45 @@ function rotuloTipoMedida(val, variacaoFallback = "") {
   return "Curto / Médio / Longo";
 }
 
+function atualizarCamposPorTipoMedidaSrv() {
+  const selTipo = document.getElementById("srvTipoMedida");
+  const blocoTam = document.getElementById("srvBlocoTamanhos");
+  const blocoVar = document.getElementById("srvBlocoVariacaoUnica");
+  const tituloVar = document.getElementById("srvTituloVariacaoUnica");
+  const lblHoras = document.getElementById("srvLblHorasVariacao");
+  const lblPreco = document.getElementById("srvLblPrecoVariacao");
+  const inpVar = document.getElementById("srvVariacao");
+
+  if (!selTipo || !blocoTam || !blocoVar) return;
+  const tipo = normalizarTipoMedidaSelect(selTipo.value);
+  const isUnica = ehTipoMedidaUnica(tipo);
+
+  blocoTam.classList.toggle("oculto", isUnica);
+  blocoVar.classList.toggle("oculto", !isUnica);
+
+  if (isUnica) {
+    const rotulo = tipo === "simples"
+      ? "Simples"
+      : (tipo === "desenhada" ? "Desenhada" : ((inpVar?.value || "").trim() || "Variação Única"));
+    if (tituloVar) tituloVar.textContent = `Horas e Valor — ${rotulo}`;
+    if (lblHoras) lblHoras.textContent = `Horas (${rotulo})`;
+    if (lblPreco) lblPreco.textContent = `Valor ${rotulo} (R$)`;
+    if (inpVar && !inpVar.value.trim() && (tipo === "simples" || tipo === "desenhada")) {
+      inpVar.placeholder = `Ex: ${rotulo}`;
+    }
+  }
+}
+
 function limparFormServico() {
   garantirControlesMateriaisServico();
   document.getElementById("srvIdxEdicao").value = "-1";
-  ["srvNome", "srvVariacao", "srvLimiteDiv", "srvCurtoHoras", "srvMedioHoras", "srvLongoHoras", "srvPrecoC", "srvPrecoM", "srvPrecoL", "srvObs", "srvMaterialBaseModelo"].forEach(id => {
+  [
+    "srvNome", "srvVariacao", "srvLimiteDiv",
+    "srvCurtoHoras", "srvMedioHoras", "srvLongoHoras",
+    "srvPrecoC", "srvPrecoM", "srvPrecoL",
+    "srvVariacaoHoras", "srvPrecoVariacao",
+    "srvObs", "srvMaterialBaseModelo"
+  ].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = "";
   });
@@ -111,6 +146,7 @@ function limparFormServico() {
   const selAdd = document.getElementById("srvAceitaAdicionalTipo");
   if (selAdd) selAdd.value = "ambos";
   document.getElementById("btnSalvarSrv").textContent = "Salvar & Sincronizar";
+  atualizarCamposPorTipoMedidaSrv();
 }
 
 function salvarServico() {
@@ -127,12 +163,40 @@ function salvarServico() {
     return;
   }
 
-  const curtoHoras = lerDuracaoHoras(document.getElementById("srvCurtoHoras").value, null, 2);
-  const medioHoras = lerDuracaoHoras(document.getElementById("srvMedioHoras").value, null, curtoHoras);
-  const longoHoras = lerDuracaoHoras(document.getElementById("srvLongoHoras").value, null, medioHoras);
-
-  const variacao = normalizarVariacaoNome(document.getElementById("srvVariacao").value || "Sem Jumbo", nome);
   const tipoMedida = normalizarTipoMedidaSelect(document.getElementById("srvTipoMedida").value);
+  const isUnica = ehTipoMedidaUnica(tipoMedida);
+
+  const varDigitada = document.getElementById("srvVariacao").value.trim();
+  const variacaoPadrao = tipoMedida === "simples"
+    ? "Simples"
+    : (tipoMedida === "desenhada" ? "Desenhada" : "Sem Jumbo");
+  const variacao = normalizarVariacaoNome(varDigitada || variacaoPadrao, nome);
+
+  let curtoHoras;
+  let medioHoras;
+  let longoHoras;
+  let precoCurto;
+  let precoMedio;
+  let precoLongo;
+
+  if (isUnica) {
+    const horasVar = lerDuracaoHoras(document.getElementById("srvVariacaoHoras")?.value, null, 2);
+    const precoVar = lerNumero(document.getElementById("srvPrecoVariacao")?.value, 0);
+    curtoHoras = horasVar;
+    medioHoras = horasVar;
+    longoHoras = horasVar;
+    precoCurto = precoVar;
+    precoMedio = precoVar;
+    precoLongo = precoVar;
+  } else {
+    curtoHoras = lerDuracaoHoras(document.getElementById("srvCurtoHoras").value, null, 2);
+    medioHoras = lerDuracaoHoras(document.getElementById("srvMedioHoras").value, null, curtoHoras);
+    longoHoras = lerDuracaoHoras(document.getElementById("srvLongoHoras").value, null, medioHoras);
+    precoCurto = lerNumero(document.getElementById("srvPrecoC").value, 0);
+    precoMedio = lerNumero(document.getElementById("srvPrecoM").value, 0);
+    precoLongo = lerNumero(document.getElementById("srvPrecoL").value, 0);
+  }
+
   const materialBaseTipo = document.getElementById("srvMaterialBaseTipo")?.value || "nenhum";
   const materialBaseModelo = (document.getElementById("srvMaterialBaseModelo")?.value || "").trim();
   const aceitaAdicionalTipo = document.getElementById("srvAceitaAdicionalTipo")?.value || "ambos";
@@ -150,9 +214,9 @@ function salvarServico() {
     curtoHoras,
     medioHoras,
     longoHoras,
-    precoCurto: lerNumero(document.getElementById("srvPrecoC").value, 0),
-    precoMedio: lerNumero(document.getElementById("srvPrecoM").value, 0),
-    precoLongo: lerNumero(document.getElementById("srvPrecoL").value, 0),
+    precoCurto,
+    precoMedio,
+    precoLongo,
     permite_jumbo: aceitaAdicionalTipo !== "nenhum",
     limite_divisoes: limiteDivisoes,
     observacao,
@@ -174,11 +238,13 @@ function editarServico(idx) {
   if (!s) return;
   garantirControlesMateriaisServico();
   const regras = obterRegrasMaterialServico(s);
+  const tipo = normalizarTipoMedidaSelect(s.tipoMedida);
+
   document.getElementById("srvIdxEdicao").value = String(idx);
   document.getElementById("srvNome").value = s.nome;
   document.getElementById("srvCat").value = s.categoria || "Feminino";
   document.getElementById("srvVariacao").value = s.variacao || "Sem Jumbo";
-  document.getElementById("srvTipoMedida").value = normalizarTipoMedidaSelect(s.tipoMedida);
+  document.getElementById("srvTipoMedida").value = tipo;
   const selBase = document.getElementById("srvMaterialBaseTipo");
   if (selBase) selBase.value = regras.baseTipo;
   const inpMod = document.getElementById("srvMaterialBaseModelo");
@@ -186,14 +252,22 @@ function editarServico(idx) {
   const selAdd = document.getElementById("srvAceitaAdicionalTipo");
   if (selAdd) selAdd.value = regras.adicionalTipo;
   document.getElementById("srvLimiteDiv").value = s.limiteDivisoes || "";
+
   document.getElementById("srvCurtoHoras").value = String(s.curtoHoras ?? "");
   document.getElementById("srvMedioHoras").value = String(s.medioHoras ?? "");
   document.getElementById("srvLongoHoras").value = String(s.longoHoras ?? "");
   document.getElementById("srvPrecoC").value = String(s.precoCurto ?? "");
   document.getElementById("srvPrecoM").value = String(s.precoMedio ?? "");
   document.getElementById("srvPrecoL").value = String(s.precoLongo ?? "");
+
+  const inpVarHoras = document.getElementById("srvVariacaoHoras");
+  const inpVarPreco = document.getElementById("srvPrecoVariacao");
+  if (inpVarHoras) inpVarHoras.value = String(s.medioHoras ?? s.curtoHoras ?? "");
+  if (inpVarPreco) inpVarPreco.value = String(s.precoMedio ?? s.precoCurto ?? "");
+
   document.getElementById("srvObs").value = s.observacao || "";
   document.getElementById("btnSalvarSrv").textContent = "Salvar Edição";
+  atualizarCamposPorTipoMedidaSrv();
 }
 
 async function removerServicoNoSupabase(srv) {
@@ -444,6 +518,7 @@ function renderTudo() {
   garantirControlesMateriaisServico();
   garantirControlesEstoqueDetalhado();
   garantirBlocosMateriaisAgendamento();
+  atualizarCamposPorTipoMedidaSrv();
 
   const hojeReal = obterDataSistemaReal();
   est.anoAtual = hojeReal.ano;
