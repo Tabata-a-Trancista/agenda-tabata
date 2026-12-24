@@ -43,6 +43,10 @@ setInterval(() => {
   }
 }, 30000);
 
+if (typeof salvarSessaoSupabaseAuth === "function") {
+  salvarSessaoSupabaseAuth(null);
+}
+autenticadoNestaSessao = false;
 aplicarTelaLogin();
 
 const iniciarSessao = typeof restaurarSessaoSupabaseAuth === "function"
