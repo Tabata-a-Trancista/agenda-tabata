@@ -44,8 +44,19 @@ setInterval(() => {
 }, 30000);
 
 aplicarTelaLogin();
-buscarCredencialNoBanco()
-  .then(() => baixarSupabase())
+
+const iniciarSessao = typeof restaurarSessaoSupabaseAuth === "function"
+  ? restaurarSessaoSupabaseAuth()
+  : Promise.resolve(false);
+
+iniciarSessao
+  .then((logado) => {
+    aplicarTelaLogin();
+    if (logado && typeof baixarSupabase === "function") {
+      return baixarSupabase();
+    }
+    return null;
+  })
   .then(() => {
     inicializarControlesNovosMateriais();
     if (autenticadoNestaSessao && typeof renderTudo === "function") {
