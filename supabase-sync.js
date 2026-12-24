@@ -575,7 +575,7 @@ function estadoInicial() {
     ultimoAnoMesSistema: obterChaveAnoMesAtual(),
     ajusteCaixa: 0,
     credenciais: {
-      usuario: EMAIL_ADMIN_SUPABASE,
+      usuario: "Tábata",
       senha: ""
     },
     diasInfo: {},
@@ -627,25 +627,12 @@ let downloadEmAndamento = false;
 let _intervaloAutoSync = null;
 let _autoSyncRodando = false;
 
-let sessaoSupabaseAuth = (() => {
-  try {
-    const raw = localStorage.getItem(CHAVE_AUTH_SUPABASE);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return parsed && parsed.access_token ? parsed : null;
-  } catch {
-    return null;
-  }
-})();
+let sessaoSupabaseAuth = null;
 
 function salvarSessaoSupabaseAuth(sessao) {
   sessaoSupabaseAuth = sessao && sessao.access_token ? sessao : null;
   try {
-    if (sessaoSupabaseAuth) {
-      localStorage.setItem(CHAVE_AUTH_SUPABASE, JSON.stringify(sessaoSupabaseAuth));
-    } else {
-      localStorage.removeItem(CHAVE_AUTH_SUPABASE);
-    }
+    localStorage.removeItem(CHAVE_AUTH_SUPABASE);
   } catch {}
 }
 
@@ -741,7 +728,7 @@ async function upsertRapido(tabela, linha, onConflictCol = "") {
 }
 
 async function buscarCredencialNoBanco() {
-  return { ok: true, cred: { usuario: EMAIL_ADMIN_SUPABASE, senha: "" } };
+  return { ok: true, cred: { usuario: "Tábata", senha: "" } };
 }
 
 async function salvarCredencialNoBanco(novoU, novaS) {
@@ -777,8 +764,8 @@ function aplicarTelaLogin() {
     appPrincipal.classList.add("oculto");
     telaLogin.classList.remove("oculto");
     const uInput = document.getElementById("loginUser");
-    if (uInput && !uInput.value) {
-      uInput.value = sessaoSupabaseAuth?.email || EMAIL_ADMIN_SUPABASE;
+    if (uInput) {
+      uInput.value = "Tábata";
     }
   }
   if (typeof atualizarEstadoVinil === "function") atualizarEstadoVinil();
@@ -816,7 +803,7 @@ async function efetuarLogin(ev) {
     clearTimeout(timeout);
 
     if (!res.ok) {
-      erro.textContent = "E-mail/usuário ou senha inválidos.";
+      erro.textContent = "Usuário ou senha inválidos.";
       erro.classList.remove("oculto");
       return;
     }
@@ -829,7 +816,7 @@ async function efetuarLogin(ev) {
       email: data.user?.email || emailLogin
     });
 
-    est.credenciais = { usuario: data.user?.email || emailLogin, senha: "" };
+    est.credenciais = { usuario: "Tábata", senha: "" };
     try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
 
     autenticadoNestaSessao = true;
@@ -868,19 +855,15 @@ async function salvarNovaCredencial() {
   const novoU = document.getElementById("credNovoUser").value.trim();
   const novaS = document.getElementById("credNovaSenha").value.trim();
   if (!novoU || !novaS) {
-    alert("Preencha o novo e-mail/usuário e a nova senha.");
+    alert("Preencha o novo usuário e a nova senha.");
     return;
   }
   try {
     await salvarCredencialNoBanco(novoU, novaS);
-    const emailSalvo = novoU.includes("@") ? novoU : EMAIL_ADMIN_SUPABASE;
-    est.credenciais = { usuario: emailSalvo, senha: "" };
-    if (sessaoSupabaseAuth) {
-      salvarSessaoSupabaseAuth({ ...sessaoSupabaseAuth, email: emailSalvo });
-    }
+    est.credenciais = { usuario: "Tábata", senha: "" };
     document.getElementById("credNovaSenha").value = "";
     try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
-    alert("E-mail e senha atualizados no Supabase Auth!");
+    alert("Senha atualizada com sucesso no Supabase Auth!");
   } catch {
     alert("Não foi possível atualizar no Supabase Auth. Verifique se você está logado.");
   }
