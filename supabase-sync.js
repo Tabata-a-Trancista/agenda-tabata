@@ -1,6 +1,8 @@
 const SUPABASE_URL = "https://fhgaezrrhddiydtqqoar.supabase.co";
 const SUPABASE_KEY = "sb_publishable_pvG6ItIdzc6uY3ZZ3z1hNA_eGECB_Ku";
 const CHAVE_LOCAL = "agenda_tabata_mobile_state_v14";
+const CHAVE_AUTH_SUPABASE = "agenda_tabata_supabase_auth_v1";
+const EMAIL_ADMIN_SUPABASE = "tabataaretha91@gmail.com";
 
 const MESES_CURTOS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 const MESES_EXTENSO = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
@@ -573,7 +575,7 @@ function estadoInicial() {
     ultimoAnoMesSistema: obterChaveAnoMesAtual(),
     ajusteCaixa: 0,
     credenciais: {
-      usuario: "Tábata",
+      usuario: EMAIL_ADMIN_SUPABASE,
       senha: ""
     },
     diasInfo: {},
@@ -625,13 +627,91 @@ let downloadEmAndamento = false;
 let _intervaloAutoSync = null;
 let _autoSyncRodando = false;
 
+let sessaoSupabaseAuth = (() => {
+  try {
+    const raw = localStorage.getItem(CHAVE_AUTH_SUPABASE);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && parsed.access_token ? parsed : null;
+  } catch {
+    return null;
+  }
+})();
+
+function salvarSessaoSupabaseAuth(sessao) {
+  sessaoSupabaseAuth = sessao && sessao.access_token ? sessao : null;
+  try {
+    if (sessaoSupabaseAuth) {
+      localStorage.setItem(CHAVE_AUTH_SUPABASE, JSON.stringify(sessaoSupabaseAuth));
+    } else {
+      localStorage.removeItem(CHAVE_AUTH_SUPABASE);
+    }
+  } catch {}
+}
+
+function obterTokenAtivoSupabase() {
+  if (!sessaoSupabaseAuth || !sessaoSupabaseAuth.access_token) return "";
+  const exp = Number(sessaoSupabaseAuth.expires_at || 0);
+  const agoraSeg = Math.floor(Date.now() / 1000);
+  if (exp && agoraSeg >= exp - 30) return "";
+  return sessaoSupabaseAuth.access_token;
+}
+
+async function renovarSessaoSupabaseAuth() {
+  if (!sessaoSupabaseAuth || !sessaoSupabaseAuth.refresh_token) return false;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "apikey": SUPABASE_KEY
+      },
+      body: JSON.stringify({ refresh_token: sessaoSupabaseAuth.refresh_token })
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    if (!data || !data.access_token) return false;
+    salvarSessaoSupabaseAuth({
+      access_token: data.access_token,
+      refresh_token: data.refresh_token || sessaoSupabaseAuth.refresh_token,
+      expires_at: data.expires_at || (Math.floor(Date.now() / 1000) + (Number(data.expires_in) || 3600)),
+      email: data.user?.email || EMAIL_ADMIN_SUPABASE
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function restaurarSessaoSupabaseAuth() {
+  if (!sessaoSupabaseAuth) {
+    autenticadoNestaSessao = false;
+    return false;
+  }
+  let token = obterTokenAtivoSupabase();
+  if (!token) {
+    const renovou = await renovarSessaoSupabaseAuth();
+    token = renovou ? obterTokenAtivoSupabase() : "";
+  }
+  if (!token) {
+    salvarSessaoSupabaseAuth(null);
+    autenticadoNestaSessao = false;
+    return false;
+  }
+  autenticadoNestaSessao = true;
+  return true;
+}
+
 function headersSupa(extra = {}) {
+  const token = obterTokenAtivoSupabase();
   const headers = {
     "Content-Type": "application/json",
     "apikey": SUPABASE_KEY,
     ...extra
   };
-  if (typeof SUPABASE_KEY === "string" && SUPABASE_KEY.startsWith("eyJ")) {
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  } else if (typeof SUPABASE_KEY === "string" && SUPABASE_KEY.startsWith("eyJ")) {
     headers["Authorization"] = `Bearer ${SUPABASE_KEY}`;
   }
   return headers;
@@ -661,50 +741,28 @@ async function upsertRapido(tabela, linha, onConflictCol = "") {
 }
 
 async function buscarCredencialNoBanco() {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 3500);
-  try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/agenda_credenciais?id=eq.principal&select=id,usuario,senha`, {
-      signal: controller.signal,
-      headers: headersSupa()
-    });
-    clearTimeout(timeout);
-    if (res.ok) {
-      const rows = await res.json();
-      if (Array.isArray(rows) && rows[0]) {
-        const cred = {
-          usuario: String(rows[0].usuario || "").trim(),
-          senha: String(rows[0].senha || "").trim()
-        };
-        if (cred.usuario || cred.senha) {
-          est.credenciais = cred;
-          try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
-          const uInput = document.getElementById("loginUser");
-          if (uInput && !uInput.value && cred.usuario) {
-            uInput.value = cred.usuario;
-          }
-          return { ok: true, cred };
-        }
-      }
-      return { ok: true, cred: null };
-    }
-    return { ok: false, status: res.status, cred: est.credenciais || null };
-  } catch {
-    clearTimeout(timeout);
-    return { ok: false, status: 0, cred: est.credenciais || null };
-  }
+  return { ok: true, cred: { usuario: EMAIL_ADMIN_SUPABASE, senha: "" } };
 }
 
 async function salvarCredencialNoBanco(novoU, novaS) {
-  await upsertRapido(
-    "agenda_credenciais",
-    {
-      id: "principal",
-      usuario: novoU,
-      senha: novaS
+  const emailAlvo = (novoU || "").includes("@") ? novoU.trim() : EMAIL_ADMIN_SUPABASE;
+  const token = obterTokenAtivoSupabase();
+  if (!token) {
+    throw new Error("Sessão Supabase Auth não encontrada.");
+  }
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "application/json",
+      "apikey": SUPABASE_KEY,
+      "Authorization": `Bearer ${token}`
     },
-    "id"
-  );
+    body: JSON.stringify({ email: emailAlvo, password: novaS })
+  });
+  if (!res.ok) {
+    const errTxt = await res.text().catch(() => "");
+    throw new Error(`Auth HTTP ${res.status}: ${errTxt}`);
+  }
 }
 
 function aplicarTelaLogin() {
@@ -720,7 +778,7 @@ function aplicarTelaLogin() {
     telaLogin.classList.remove("oculto");
     const uInput = document.getElementById("loginUser");
     if (uInput && !uInput.value) {
-      uInput.value = est.credenciais.usuario || "Tábata";
+      uInput.value = sessaoSupabaseAuth?.email || EMAIL_ADMIN_SUPABASE;
     }
   }
   if (typeof atualizarEstadoVinil === "function") atualizarEstadoVinil();
@@ -737,76 +795,93 @@ async function efetuarLogin(ev) {
   if (btnEntrar) btnEntrar.disabled = true;
 
   try {
-    let usuarioEsperado = String(est.credenciais.usuario || "").trim();
-    let senhaEsperada = String(est.credenciais.senha || "").trim();
-
-    const uLocalOk = Boolean(usuarioEsperado) && normTxt(u) === normTxt(usuarioEsperado);
-    const sLocalOk = Boolean(senhaEsperada) && s === senhaEsperada;
-
-    if (uLocalOk && sLocalOk) {
-      autenticadoNestaSessao = true;
-      erro.classList.add("oculto");
-      document.getElementById("loginPass").value = "";
-      aplicarTelaLogin();
-      if (typeof iniciarMusicaAutomaticaPosLogin === "function") iniciarMusicaAutomaticaPosLogin();
-      buscarCredencialNoBanco().then(() => baixarSupabase()).catch(() => {});
-      return;
-    }
-
-    const resBanco = await buscarCredencialNoBanco();
-    const credBanco = resBanco.cred;
-    usuarioEsperado = String(credBanco?.usuario || usuarioEsperado || "").trim();
-    senhaEsperada = String(credBanco?.senha || senhaEsperada || "").trim();
-
-    if (!resBanco.ok && !senhaEsperada) {
-      const detalhe = resBanco.status ? ` (Erro ${resBanco.status})` : "";
-      erro.textContent = `Não foi possível consultar a senha no Supabase${detalhe}. Verifique a conexão e tente novamente.`;
+    const emailLogin = u.includes("@") ? u : EMAIL_ADMIN_SUPABASE;
+    if (!s) {
+      erro.textContent = "Informe a senha.";
       erro.classList.remove("oculto");
       return;
     }
 
-    const uOk = normTxt(u) === normTxt(usuarioEsperado);
-    const sOk = Boolean(senhaEsperada) && s === senhaEsperada;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        "apikey": SUPABASE_KEY
+      },
+      body: JSON.stringify({ email: emailLogin, password: s })
+    });
+    clearTimeout(timeout);
 
-    if (uOk && sOk) {
-      est.credenciais = { usuario: usuarioEsperado, senha: senhaEsperada };
-      try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
-      autenticadoNestaSessao = true;
-      erro.classList.add("oculto");
-      document.getElementById("loginPass").value = "";
-      aplicarTelaLogin();
-      if (typeof iniciarMusicaAutomaticaPosLogin === "function") iniciarMusicaAutomaticaPosLogin();
-      baixarSupabase();
-    } else {
-      erro.textContent = "Usuário ou senha inválidos.";
+    if (!res.ok) {
+      erro.textContent = "E-mail/usuário ou senha inválidos.";
       erro.classList.remove("oculto");
+      return;
     }
+
+    const data = await res.json();
+    salvarSessaoSupabaseAuth({
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+      expires_at: data.expires_at || (Math.floor(Date.now() / 1000) + (Number(data.expires_in) || 3600)),
+      email: data.user?.email || emailLogin
+    });
+
+    est.credenciais = { usuario: data.user?.email || emailLogin, senha: "" };
+    try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
+
+    autenticadoNestaSessao = true;
+    erro.classList.add("oculto");
+    document.getElementById("loginPass").value = "";
+    aplicarTelaLogin();
+    if (typeof iniciarMusicaAutomaticaPosLogin === "function") iniciarMusicaAutomaticaPosLogin();
+    if (typeof baixarSupabase === "function") baixarSupabase().catch(() => {});
+  } catch {
+    erro.textContent = "Não foi possível autenticar no Supabase. Verifique a conexão.";
+    erro.classList.remove("oculto");
   } finally {
     if (btnEntrar) btnEntrar.disabled = false;
   }
 }
 
 function sairParaLogin() {
+  const token = obterTokenAtivoSupabase();
   autenticadoNestaSessao = false;
+  salvarSessaoSupabaseAuth(null);
   if (typeof audioPlayer !== "undefined") audioPlayer.pause();
   if (typeof tocandoMusica !== "undefined") tocandoMusica = false;
   aplicarTelaLogin();
+  if (token) {
+    fetch(`${SUPABASE_URL}/auth/v1/logout`, {
+      method: "POST",
+      headers: {
+        "apikey": SUPABASE_KEY,
+        "Authorization": `Bearer ${token}`
+      }
+    }).catch(() => {});
+  }
 }
 
 async function salvarNovaCredencial() {
   const novoU = document.getElementById("credNovoUser").value.trim();
   const novaS = document.getElementById("credNovaSenha").value.trim();
   if (!novoU || !novaS) {
-    alert("Preencha o novo usuário e a nova senha.");
+    alert("Preencha o novo e-mail/usuário e a nova senha.");
     return;
   }
   try {
     await salvarCredencialNoBanco(novoU, novaS);
-    est.credenciais = { usuario: novoU, senha: novaS };
+    const emailSalvo = novoU.includes("@") ? novoU : EMAIL_ADMIN_SUPABASE;
+    est.credenciais = { usuario: emailSalvo, senha: "" };
+    if (sessaoSupabaseAuth) {
+      salvarSessaoSupabaseAuth({ ...sessaoSupabaseAuth, email: emailSalvo });
+    }
     document.getElementById("credNovaSenha").value = "";
     try { localStorage.setItem(CHAVE_LOCAL, JSON.stringify(est)); } catch {}
-    alert("Login e senha salvos na tabela agenda_credenciais do Supabase!");
+    alert("E-mail e senha atualizados no Supabase Auth!");
   } catch {
-    alert("Não foi possível salvar no Supabase. Verifique a tabela agenda_credenciais e as permissões.");
+    alert("Não foi possível atualizar no Supabase Auth. Verifique se você está logado.");
   }
 }
